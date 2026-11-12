@@ -1,0 +1,35 @@
+# Conclusion
+
+
+## Summary
+
+**Overview:** Summarize what has been achieved, including key insights from your analysis and EDA. This should be written so that someone reading only this section can understand your project and key findings without reading the entire report.
+
+**What to include:**
+
+- Restate your research questions briefly
+- Summarize your approach (data, methods)
+- Highlight 3-5 main findings with their implications
+- Connect findings back to your project goals
+
+**Length**: Aim for 1-2 substantial paragraphs that synthesize your work.
+
+
+## Limitations {#sec-limitations}
+
+1. The data are a single snapshot of listing prices from one online retailer (Brilliant Earth, November 2020). Listing prices are not transaction prices, and the results may not generalise to other retailers, physical stores or later years. Lab-grown prices have fallen considerably since 2020, so today's natural premium is likely different from our estimate.
+
+2. The natural-origin coefficient should be read as an association rather than a causal effect. It captures everything that differs between natural and lab-grown stones beyond the 4Cs and shape, such as fluorescence, polish, symmetry or proportions, which are not available in the dataset. The premium therefore cannot be attributed to perceived exclusivity alone.
+
+3. The very high R² (0.976) partly reflects how online retailers price diamonds: prices are largely set from the same graded attributes we use as predictors. This makes the model descriptive of the retailer's pricing rule rather than of consumer willingness to pay.
+
+4. Some statistical assumptions are only partly met. We used heteroskedasticity-robust (HC3) standard errors, but listings from the same retailer may not be fully independent, and very large stones may have a strong influence on the estimates. Certification labs are also unevenly distributed across origins, which limited the RQ4 analysis to a subsample.
+
+## Future Work
+
+- Formal test of market differences (RQ3). Estimate a pooled model with interactions between origin and every attribute, and use joint (Wald) tests to check whether the differences in color, clarity and cut valuation between natural and lab-grown diamonds are statistically significant.
+- Robustness to very large stones. Re-estimate all models excluding the 887 price outliers (or stones above 3 carats) to confirm that the premium and the attribute effects are not driven by a few extreme listings.
+- Premium over time. Collect new snapshots of Brilliant Earth listings to test whether the natural premium is shrinking as lab-grown supply grows, which would directly inform retailers’ pricing strategy.
+- Other retailers and transaction prices. Add listings from other sellers, and if possible actual sale prices, to separate the market-wide premium from Brilliant Earth’s own pricing policy and from the gap between listed and paid prices.
+- Laboratory effects (RQ4). Use matching on the 4Cs and shape to compare natural and lab-grown stones certified by the same laboratory, reducing the imbalance caused by the small number of HRD-certified natural diamonds.
+
