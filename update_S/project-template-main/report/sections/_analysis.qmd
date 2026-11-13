@@ -17,7 +17,7 @@ print(f"Carat elasticity: {m_physical.params['log_carat']:.2f}")
 
 
 ## Question 2: Price premium of natural diamonds {#sec-rq2}
-We add diamond origin to the RQ1 model. Its coefficient gives the natural-diamond premium for stones with identical physical characteristics.
+We add diamond origin to the question 1 model. Its coefficient gives the natural-diamond premium for stones with identical physical characteristics.
 
 **Method.** We add diamond origin (natural vs. lab-grown) as a dummy variable to the question 1 model. Because the 4Cs and shape are held constant, the origin coefficient isolates the price difference between physically comparable stones, which is exactly the premium asked in question 2. Converting the log coefficient with exp(β) − 1 gives the premium in percent. Comparing the R² with question 1 also shows how much explanatory power origin adds.
 ```{python}
@@ -65,7 +65,7 @@ rq3.round(1)
 ## Question 4: Certification laboratory and price by origin {#sec-rq4}
 Because GIA certifies only natural diamonds and GCAL only lab-grown ones, we restrict the sample to IGI and HRD, the two laboratories present in both markets. An interaction between laboratory and origin tests whether the HRD–IGI price difference differs between natural and lab-grown diamonds; physical attributes are also interacted with origin, and carat enters with a squared term to capture non-linear size effects.
 
-**Method.** Laboratories are not comparable across the full sample: GIA certifies only natural diamonds and GCAL only lab-grown ones, so their effect cannot be separated from origin. We therefore restrict the sample to IGI and HRD, the only laboratories present in both markets. In this subsample, we estimate a pooled OLS model with an *interaction between laboratory and origin*: its coefficient measures whether the HRD–IGI price difference changes between natural and lab-grown diamonds, which is precisely what RQ4 asks. Physical attributes are also interacted with origin, so that each market keeps its own valuation of the 4Cs, and carat enters with a squared term to allow price to grow non-linearly with size.
+**Method.** Laboratories are not comparable across the full sample: GIA certifies only natural diamonds and GCAL only lab-grown ones, so their effect cannot be separated from origin. We therefore restrict the sample to IGI and HRD, the only laboratories present in both markets. In this subsample, we estimate a pooled OLS model with an *interaction between laboratory and origin*: its coefficient measures whether the HRD–IGI price difference changes between natural and lab-grown diamonds, which is precisely what question 4 asks. Physical attributes are also interacted with origin, so that each market keeps its own valuation of the 4Cs, and carat enters with a squared term to allow price to grow non-linearly with size.
 ```{python}
 #| label: rq4-model
 rq4 = diamonds.copy()
@@ -113,9 +113,9 @@ interaction_results.round(4)
 ```
 ## Model assumptions {#sec-assumptions}
 
-OLS relies on several assumptions. We assess them on the RQ2 model, which includes all main variables:
+OLS relies on several assumptions. We assess them on the question 2 model, which includes all main variables:
 
-- **Linearity:** a first specification with carat in levels produced strongly curved residuals and absurd predictions for large stones (fitted prices above USD 1 billion). Using the log of carat (a log-log model) removed this pattern, so all models for RQ1–RQ3 use `log_carat`. The carat coefficient is then an elasticity: the percentage change in price for a 1% increase in weight.
+- **Linearity:** a first specification with carat in levels produced strongly curved residuals and absurd predictions for large stones (fitted prices above USD 1 billion). Using the log of carat (a log-log model) removed this pattern, so all models for question 1– question 3 use `log_carat`. The carat coefficient is then an elasticity: the percentage change in price for a 1% increase in weight.
 
 - **Independence:** each listing is a distinct diamond, so observations are plausibly independent. However, all prices are set by a single retailer following the same pricing policy, so errors may be correlated in ways the model does not capture.
 
@@ -126,7 +126,7 @@ OLS relies on several assumptions. We assess them on the RQ2 model, which includ
 
 ```{python}
 #| label: fig-diagnostics
-#| fig-cap: "Residual diagnostics for the RQ2 model (random sample of 5,000 diamonds)"
+#| fig-cap: "Residual diagnostics for the question 2 model (random sample of 5,000 diamonds)"
 from scipy import stats
 
 resid = m_origin.resid

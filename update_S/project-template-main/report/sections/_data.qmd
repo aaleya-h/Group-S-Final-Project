@@ -109,11 +109,11 @@ cartier[["collection", "material", "has_diamond"]].describe()
 ### Spotting Mistakes and Missing Data
 The diamond data has no missing values, no duplicated rows or IDs and no impossible values (all prices and carats are positive).
 
-The main challenge is **comparability across certification laboratories**: GIA certifies only natural diamonds and GCAL only lab-grown ones. Only IGI and HRD certify both, and only 235 natural diamonds are certified by HRD. RQ4 is therefore estimated on the IGI/HRD subsample, and its results are treated as exploratory.
+The main challenge is **comparability across certification laboratories**: GIA certifies only natural diamonds and GCAL only lab-grown ones. Only IGI and HRD certify both, and only 235 natural diamonds are certified by HRD. Question 4 is therefore estimated on the IGI/HRD subsample, and its results are treated as exploratory.
 
 In the Cartier data, 30 products could not be assigned to a known collection (`Other`), and descriptions are not standardized, so diamond information could not always be extracted reliably.
 
 ### Listing Anomalies and Outliers
 Using the IQR rule on `log_price`, 887 diamonds (0.7%) are flagged as outliers (prices above roughly USD 26,650, up to USD 1.35 million). They are real, very large or very high-quality stones rather than errors, so they are **kept** and identified with the `outlier` variable.
 
-As a robustness check, the RQ1–RQ2 models were estimated on both the raw and the cleaned data: results are virtually identical, confirming that cleaning did not drive the findings.
+As a robustness check, the question 1– question 2 models were estimated on both the raw and the cleaned data: results are virtually identical, confirming that cleaning did not drive the findings.
