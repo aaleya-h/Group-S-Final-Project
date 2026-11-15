@@ -13,8 +13,11 @@ bibliography: references.bib
 link-citations: true
 format:
   html:
+    grid:
+      margin-width: 570px
     toc: true
     number-sections: true
+
     html-math-method: katex
     code-fold: true
     code-tools: true
