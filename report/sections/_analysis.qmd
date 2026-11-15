@@ -1,0 +1,235 @@
+# Analysis
+
+Our preliminary quantitative approach is **hedonic ordinary least squares (OLS) regression** of the **logarithm of listed price**, with heteroskedasticity-robust (HC3) standard errors. We chose these interpretable models to isolate conditional associations for quality attributes, origin and certification while holding the other observed characteristics constant; maximizing predictive accuracy is not the main objective. Categorical variables enter as indicators relative to explicitly stated reference categories. These are conditional **associations**, not causal estimates. Carat enters as `log_carat` in the main RQ1–RQ4 specifications; RQ4 also reports linear and quadratic alternatives as sensitivity checks.
+
+## Question 1: Physical characteristics and price {#sec-rq1}
+
+We regress log price on the 4Cs and shape. The model R² describes the proportion of variation in **log price** explained by these measured attributes.
+
+```{python}
+#| label: rq1-regression
+# Explicit references reproduce the intended least-quality baselines.
+physical_formula = (
+    'log_price ~ log_carat '
+    '+ C(cut, Treatment(reference="Fair")) '
+    '+ C(color, Treatment(reference="J")) '
+    '+ C(clarity, Treatment(reference="SI2")) '
+    '+ C(shape, Treatment(reference="Asscher"))'
+)
+model_rq1 = smf.ols(physical_formula, data=diamonds).fit(cov_type="HC3")
+print(f"R-squared: {model_rq1.rsquared:.3f}")
+print(f"Carat elasticity: {model_rq1.params['log_carat']:.2f}")
+```
+
+This specification yields **R² ≈ 0.807** and a carat coefficient of **approximately 1.42**. The carat coefficient in this **log-log specification** is an elasticity: for a small 1% increase in carat weight, the listed price changes by approximately the coefficient's value in percent, holding other included attributes constant. The R² refers to variation in **log prices**, not the raw dollar price.
+
+## Question 2: Price premium of natural diamonds {#sec-rq2}
+
+We add origin as an indicator to the Question 1 model. Exponentiating the origin coefficient converts a log-price coefficient to the corresponding conditional price ratio.
+
+```{python}
+#| label: rq2-regression
+model_rq2 = smf.ols(
+    physical_formula + ' + C(type, Treatment(reference="lab"))',
+    data=diamonds
+).fit(cov_type="HC3")
+origin_term = 'C(type, Treatment(reference="lab"))[T.natural]'
+origin_beta = model_rq2.params[origin_term]
+origin_ci = model_rq2.conf_int().loc[origin_term]
+print(f"R-squared: {model_rq2.rsquared:.3f}")
+print(f"Natural premium: {(np.exp(origin_beta)-1)*100:.1f}%")
+print(f"95% CI: {(np.exp(origin_ci.iloc[0])-1)*100:.1f}% to {(np.exp(origin_ci.iloc[1])-1)*100:.1f}%")
+```
+
+The model produces **R² ≈ 0.976** and an estimated natural-origin price difference of **about +161.4%** (95% HC3 interval approximately 160.8–162.0%), conditional on the 4Cs and shape. This is distinct from the unadjusted EDA medians because origin groups have very different mixes of stones. The price difference cannot be attributed solely to rarity or exclusivity: unobserved characteristics and the retailer's listing policy may also contribute, alongside perceptions of rarity and luxury value [@wiedmann2009].
+
+## Question 3: How each market values physical attributes {#sec-rq3}
+
+We estimate separate log-price regressions for natural and lab-grown diamonds, using *Very Good* cut as the reference for the cut comparison. Differences between the resulting coefficients are descriptive comparisons; they are not in themselves formal tests that the markets differ.
+
+```{python}
+#| label: rq3-regressions
+physical_formula_rq3 = physical_formula.replace('reference="Fair"', 'reference="Very Good"')
+model_rq3_natural = smf.ols(physical_formula_rq3, data=diamonds.query('type == "natural"')).fit(cov_type="HC3")
+model_rq3_lab = smf.ols(physical_formula_rq3, data=diamonds.query('type == "lab"')).fit(cov_type="HC3")
+print(f"R-squared natural: {model_rq3_natural.rsquared:.3f}")
+print(f"R-squared lab-grown: {model_rq3_lab.rsquared:.3f}")
+
+cuts = {
+    'Cut: Super Ideal vs Very Good (%)': 'C(cut, Treatment(reference="Very Good"))[T.Super Ideal]',
+    'Color: D vs J (%)': 'C(color, Treatment(reference="J"))[T.D]',
+    'Clarity: FL/IF vs SI2 (%)': 'C(clarity, Treatment(reference="SI2"))[T.FL_IF]'
+}
+rows = {name: {
+    'Natural': (np.exp(model_rq3_natural.params[term])-1)*100,
+    'Lab-grown': (np.exp(model_rq3_lab.params[term])-1)*100
+} for name, term in cuts.items()}
+rows['Carat elasticity (per 1% carat)'] = {
+    'Natural': model_rq3_natural.params['log_carat'],
+    'Lab-grown': model_rq3_lab.params['log_carat']
+}
+comparison_rq3 = pd.DataFrame.from_dict(rows, orient='index')
+display(comparison_rq3.round(1))
+```
+
+In this reproducible sample, **R² is about 0.977 among natural and 0.984 among lab-grown listings**. Relative to the model baselines, the conditional price difference for **D versus J color** is about **+63% (natural) versus +93% (lab-grown)**; **FL/IF versus SI2 clarity** is about **+68% versus +112%**; and **Super Ideal versus Very Good cut** is about **+11.4% versus +1.6%**. These comparisons are suggestive, **not formal evidence that the market coefficients statistically differ**: a pooled model with origin interactions and joint Wald tests would be required.
+
+## Question 4: Certification laboratory and price by origin {#sec-rq4}
+
+**Primary specification (updated to the latest RQ4 notebook).** GIA is found only in the natural market and GCAL only in the lab-grown market in this snapshot. We therefore compare the two laboratories present in both groups: **IGI and HRD**. The full-sample specification allows the price association of each physical attribute to differ by diamond origin and includes the laboratory × origin interaction. The primary carat specification is **log_carat**, not the outdated quadratic-only specification displayed in the earlier shared HTML.
+
+```{python}
+#| label: tbl-rq4-lab-counts
+#| tbl-cap: "Certification laboratory by diamond origin"
+lab_counts = pd.crosstab(diamonds['type'], diamonds['report'])
+display(lab_counts)
+rq4_common = diamonds.loc[diamonds['report'].isin(['IGI', 'HRD'])].copy()
+print('IGI / HRD observations:', len(rq4_common))
+```
+
+```{python}
+#| label: rq4-interaction-model
+formula_rq4 = """
+log_price ~ C(type, Treatment(reference="natural")) * (
+    C(report, Treatment(reference="IGI"))
+    + log_carat + C(cut) + C(color) + C(clarity) + C(shape)
+)
+"""
+model_rq4 = smf.ols(formula_rq4, data=rq4_common).fit(cov_type='HC3')
+interaction_term = [term for term in model_rq4.params.index
+                    if 'type' in term and 'report' in term][0]
+print('Observations:', int(model_rq4.nobs))
+print(f'R-squared: {model_rq4.rsquared:.3f}')
+summary_rq4 = pd.DataFrame({
+    'coefficient': model_rq4.params,
+    'p_value': model_rq4.pvalues,
+    'ci_lower': model_rq4.conf_int()[0],
+    'ci_upper': model_rq4.conf_int()[1]
+})
+display(summary_rq4.loc[[name for name in model_rq4.params.index if 'report' in name]].round(4))
+```
+
+In the **main `log_carat` model (N = 44,743)**, the certification × origin interaction is approximately **−0.1126 (p < 0.001; R² ≈ 0.983)**. The interaction asks whether the HRD–IGI **conditional listed-price association** differs between origins, not whether one laboratory causally changes value. Natural HRD listings are sparse (235 observations), creating an important overlap limitation.
+
+### Functional-form sensitivity
+
+The same interaction model is re-estimated with linear and quadratic carat specifications. All three specifications use the **same 44,743 observations**, the same quality controls and HC3 standard errors.
+
+```{python}
+#| label: tbl-rq4-sensitivity
+#| tbl-cap: "RQ4 functional-form sensitivity (same observations and controls)"
+models_rq4_forms = {
+    'Log carat (primary)': model_rq4,
+    'Linear carat': smf.ols(formula_rq4.replace('log_carat', 'carat'), data=rq4_common).fit(cov_type='HC3'),
+    'Quadratic carat': smf.ols(formula_rq4.replace('log_carat', 'carat + I(carat ** 2)'), data=rq4_common).fit(cov_type='HC3'),
+}
+form_comparison = []
+for name, model in models_rq4_forms.items():
+    term = [p for p in model.params.index if 'type' in p and 'report' in p][0]
+    form_comparison.append({
+        'Specification': name,
+        'N': int(model.nobs),
+        'R²': round(model.rsquared, 4),
+        'Interaction beta': round(model.params[term], 4),
+        'p-value': round(model.pvalues[term], 4),
+        'Significant at 5%': bool(model.pvalues[term] < 0.05)
+    })
+rq4_form_comparison = pd.DataFrame(form_comparison)
+display(rq4_form_comparison)
+```
+
+**Interpretation:** the interaction remains negative under all three forms (log: **−0.1126**, linear: **−0.0468**, quadratic: **−0.0606**), but only the log-carat estimate is statistically significant at 5% (linear p ≈ **0.128**, quadratic p ≈ **0.106**). A higher in-sample R² for log carat does not, by itself, establish the uniquely correct specification. Its significance is **not robust** to modeling carat in levels or using a quadratic term. This sensitivity must be retained in the final RQ4 conclusion.
+
+### Additional sample robustness checks
+
+The updated RQ4 notebook also evaluates a restricted set of **round diamonds weighing 0.5–2 carats** and an overlap-only sample. These checks reduce heterogeneity and assess sparse support; the interaction remains negative in the reported restricted and overlap-only models. Because the sample restrictions and controls differ, they are sensitivity checks and not strict replications of the primary estimand. They cannot remove all selection bias or lack of comparable combinations.
+
+```{python}
+#| label: rq4-restricted
+rq4_restricted = rq4_common.loc[
+    rq4_common['shape'].eq('Round') & rq4_common['carat'].between(0.5, 2.0)
+].copy()
+formula_restricted = """
+log_price ~ C(type, Treatment(reference="natural")) * (
+    C(report, Treatment(reference="IGI"))
+    + log_carat + C(cut) + C(color) + C(clarity)
+)
+"""
+model_restricted = smf.ols(formula_restricted, data=rq4_restricted).fit(cov_type='HC3')
+print('Restricted sample:', int(model_restricted.nobs))
+```
+
+```{python}
+#| label: rq4-overlap
+# Reconstruct the matching logic from the updated notebook.
+matching_vars = ['carat_band', 'cut', 'color', 'clarity']
+overlap_parts = []
+for origin in ['natural', 'lab']:
+    sample = rq4_restricted[rq4_restricted['type'].eq(origin)]
+    table = (sample.groupby(matching_vars + ['report'], observed=True)
+             .size().unstack('report', fill_value=0)
+             .reindex(columns=['IGI', 'HRD'], fill_value=0))
+    shared = table[(table['IGI'] > 0) & (table['HRD'] > 0)].index
+    index = pd.MultiIndex.from_frame(sample[matching_vars])
+    overlap_parts.append(sample[index.isin(shared)].copy())
+rq4_overlap = pd.concat(overlap_parts, ignore_index=True)
+formula_overlap_simple = """
+log_price ~ C(type, Treatment(reference="natural"))
+          * C(report, Treatment(reference="IGI"))
+          + log_carat + C(cut) + C(color) + C(clarity)
+"""
+model_overlap_simple = smf.ols(formula_overlap_simple, data=rq4_overlap).fit(cov_type='HC3')
+print('Overlap-only sample:', int(model_overlap_simple.nobs))
+print('Full-rank regression:', model_overlap_simple.model.rank == model_overlap_simple.model.exog.shape[1])
+```
+
+```{python}
+#| label: tbl-rq4-robustness
+#| tbl-cap: "Interaction estimates across retained RQ4 sample specifications"
+rows = []
+for name, model in [('Full sample', model_rq4),
+                    ('Restricted sample', model_restricted),
+                    ('Overlap-only (simplified)', model_overlap_simple)]:
+    term = [p for p in model.params.index if 'type' in p and 'report' in p][0]
+    lo, hi = model.conf_int().loc[term].values
+    rows.append({'Model': name, 'N': int(model.nobs),
+                 'Interaction': model.params[term], 'CI lower': lo,
+                 'CI upper': hi, 'p-value': model.pvalues[term]})
+rq4_robustness = pd.DataFrame(rows)
+display(rq4_robustness.round(4))
+```
+
+## Model assumptions
+
+We evaluate residual patterns for the Question 2 regression. Independence is plausible at the individual listing level but not guaranteed, since all prices are set by one retailer. Even with HC3 robust standard errors, observed data and model misspecification limit causal interpretation.
+
+```{python}
+#| label: fig-model-diagnostics
+#| fig-cap: "Residual diagnostics for the RQ2 model (5,000 randomly sampled listings)"
+#| fig-width: 11
+#| fig-height: 4
+rng = np.random.default_rng(42)
+selected = rng.choice(len(model_rq2.resid), size=min(5000, len(model_rq2.resid)), replace=False)
+residuals = np.asarray(model_rq2.resid)[selected]
+fitted = np.asarray(model_rq2.fittedvalues)[selected]
+fig, axes = plt.subplots(1, 2, figsize=(11,4))
+axes[0].scatter(fitted, residuals, s=9, alpha=.23)
+axes[0].axhline(0, linestyle='--', color='red')
+axes[0].set(title='Residuals vs fitted', xlabel='Fitted log price', ylabel='Residual')
+stats.probplot(residuals, dist='norm', plot=axes[1])
+axes[1].set_title('Q-Q plot of residuals')
+plt.tight_layout()
+plt.show()
+```
+
+Residual spread is not perfectly constant, so HC3 robust standard errors are useful. Approximate normality of residuals is not a requirement for unbiased OLS coefficients, and departures in the tails should still be reported rather than dismissed on the basis of sample size alone.
+
+## Preliminary Findings and Model Interpretation
+
+**Physical characteristics:** RQ1 reports how much observed quality attributes explain log listed prices. Carat is an important predictor, while cut, color, clarity and shape further explain price differences, consistent with hedonic-pricing research [@lee2014].
+
+**Natural premium:** the adjusted origin association is strongly positive in the group's shared report, in contrast with the unadjusted group medians. The coefficient cannot be uniquely attributed to perceived exclusivity, because the dataset omits potentially important characteristics and retailer strategy.
+
+**Market valuations:** the natural and lab-grown regressions show different descriptive coefficients for several quality characteristics, but formal tests would be needed to determine whether these differences are statistically significant.
+
+**Certification:** the updated primary IGI/HRD model produces a negative origin × laboratory interaction. Its significance is **sensitive** to the chosen carat functional form; the HRD natural sample is small. No causal laboratory price premium is identified.
