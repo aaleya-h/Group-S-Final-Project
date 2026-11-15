@@ -1,0 +1,103 @@
+# Exploratory Data Analysis (EDA) {#sec-eda}
+
+The purpose of the EDA is to understand the **composition of the two origin groups** before interpreting the regressions. Every visualization below comes from the cleaned Brilliant Earth data supplied by the group. Unless a regression is explicitly stated, comparisons in this section are **unadjusted descriptions**, not estimates of the effect of origin.
+
+## Univariate Analysis
+
+### Sample composition and basic statistics
+
+```{python}
+#| label: tbl-eda-composition
+#| tbl-cap: "Number and percentage of listed diamonds by origin"
+origin_count = diamonds['type'].value_counts().rename(index={'natural':'Natural','lab':'Lab-grown'})
+origin_share = (origin_count / len(diamonds) * 100)
+display(pd.DataFrame({'Listings':origin_count, 'Share of sample (%)':origin_share.round(1)}))
+```
+
+The dataset contains **70,313 natural diamonds (58.9%)** and **48,994 lab-grown diamonds (41.1%)**. Both samples are large, but their observed carat and quality distributions are not interchangeable.
+
+```{python}
+#| label: tbl-eda-summary
+#| tbl-cap: "Unadjusted medians by diamond origin (USD unless noted)"
+eda_summary = diamonds.groupby('type', observed=True).agg(
+    Listings=('price','size'),
+    Median_price_USD=('price','median'),
+    Median_carat=('carat','median'),
+    Median_USD_per_carat=('price_per_carat','median'),
+    Mean_price_USD=('price','mean')
+).rename(index={'natural':'Natural','lab':'Lab-grown'})
+display(eda_summary.rename(columns={
+    'Median_price_USD':'Median listed price ($)',
+    'Median_carat':'Median weight (carat)',
+    'Median_USD_per_carat':'Median price per carat ($)',
+    'Mean_price_USD':'Mean listed price ($)'
+}).round(2))
+```
+
+**Interpretation.** The lab-grown sample has a higher *unadjusted median listed price* (**$1,910 versus $1,590**) despite a far lower *median price per carat* (**about $1,716 versus $3,275**). A key reason is composition: the median lab-grown stone weighs **1.06 carats**, while the median natural stone weighs only **0.50 carat**. Therefore, the raw dollar-price medians should **not** be interpreted as evidence that lab-grown stones command a higher price for equivalent stones. Conversely, the median ratio of price per carat is not itself a quality-adjusted premium.
+
+### Distributions and outliers
+
+![Distributions of price, weight and other quantitative characteristics for the diamond sample.](images/figures/01_distributions.png){#fig-eda-distributions width="95%"}
+
+The price distribution is strongly right-skewed: the pooled median is **$1,770**, while the maximum listed price exceeds **$1.34 million**. The group's IQR-based rule flagged **887 observations (0.74%)** as price outliers. These observations remain in the main models because extreme price is not proof of an error. Medians and logarithmic price models limit the influence of the heavy upper tail, although robustness checks remain desirable.
+
+![Listed-price distributions by natural and lab-grown origin.](images/figures/02_origin_boxplots.png){#fig-eda-boxplots width="95%"}
+
+In @fig-eda-boxplots, the two samples have different price spreads. Because their weight distributions also differ, this graphic motivates the subsequent multivariable analysis rather than deciding which origin has the larger quality-adjusted price.
+
+## Bivariate Analysis
+
+### Diamond size versus listed price
+
+![Listed price against carat weight, separated by diamond origin.](images/figures/03_price_vs_carat.png){#fig-eda-price-carat width="95%"}
+
+The strong positive but nonlinear relationship in @fig-eda-price-carat suggests that using carat directly in a linear-price model would be restrictive. We therefore estimate the main hedonic regressions with `log_price` and `log_carat` and assess alternative carat forms in RQ4.
+
+![Median listed price by carat-weight band and origin.](images/figures/04_carat_band_medians.png){#fig-eda-carat-bands width="95%"}
+
+```{python}
+#| label: tbl-eda-carat-bands
+#| tbl-cap: "Median list price by weight band and diamond origin (USD)"
+# EDA bands are kept separate from the cleaning team's carat_band definition.
+eda_bins = [0,0.5,1,1.5,2,float('inf')]
+eda_names = ['<0.5','0.5–<1','1–<1.5','1.5–<2','2+']
+eda_bands = diamonds.assign(eda_carat_band=pd.cut(
+    diamonds.carat, bins=eda_bins, labels=eda_names, right=False))
+carat_median_table = eda_bands.groupby(['eda_carat_band','type'], observed=True)['price'].median().unstack('type')
+carat_median_table = carat_median_table.rename(columns={'natural':'Natural ($)','lab':'Lab-grown ($)'})
+display(carat_median_table.astype(int))
+```
+
+The **within-band median listed price is higher for natural diamonds in every band** (see @fig-eda-carat-bands and the table). These are still broad weight bins, not exact matches on cut, color, clarity and shape; regression is needed for the adjusted comparison. For example, within 1–<1.5 carats, natural stones have a median listed price of **$5,570** versus **$2,020** for lab-grown stones.
+
+### Composition of physical grades and certification laboratories
+
+![Distribution of color grades across origin groups.](images/figures/05_color_comparison.png){#fig-eda-color width="95%"}
+
+![Distribution of cut grades across origin groups.](images/figures/05_cut_comparison.png){#fig-eda-cut width="95%"}
+
+Comparing color and cut composition shows why simple origin medians can be misleading: the two groups contain different mixes of graded stones. We control for quality and shape when estimating the conditional origin association. Shape and clarity comparisons are supplied in Appendix A.
+
+## Correlation Analysis
+
+```{python}
+#| label: tbl-eda-correlations
+#| tbl-cap: "Pearson correlations among quantitative diamond variables"
+corr = diamonds[['price','carat','log_price','log_carat','price_per_carat']].corr()
+display(corr.round(3))
+```
+
+Correlation describes paired variation, not a causal mechanism. In particular, `price_per_carat` shares a numerator with `price`, and `log_carat` is a deterministic transformation of `carat`; correlations among these variables should not be used to claim independent effects. The hedonic regression controls for multiple attributes simultaneously.
+
+## Key Findings from the EDA
+
+1. **Different sample compositions:** natural listings represent 58.9% of observations, but the median natural stone is much smaller (0.50 versus 1.06 carats). Comparing raw medians alone is misleading.
+2. **Different unconditional summaries:** lab-grown stones have a higher median *total price* ($1,910 versus $1,590), but natural stones have a higher median *price per carat* ($3,275 versus ~$1,716). Neither comparison measures a controlled price premium.
+3. **Strong size–price relationship:** median listed price increases markedly across carat bands; the graphical pattern motivates a nonlinear weight specification (@fig-eda-price-carat).
+4. **Skew and outliers:** 887 extreme-price listings are flagged and retained; log transformations and sensitivity checks are appropriate, not a substitute for testing model assumptions.
+5. **Sparse overlap across laboratories:** GIA is observed only for natural stones and GCAL only for lab-grown stones. The RQ4 comparison is consequently restricted to IGI/HRD, where only **235 natural HRD stones** are observed.
+
+![Certification laboratory distribution by diamond origin.](images/figures/06_certification_overlap.png){#fig-eda-cert-overlap width="90%"}
+
+**Implication for the project:** the EDA motivates RQ1–RQ3 log-price hedonic regressions with physical controls and RQ4's careful restriction to certification laboratories observed in both markets. The visualizations are preliminary but directly inform the models that follow.

@@ -1,16 +1,158 @@
-/* High-contrast abstract; matches the official report style. */
-.quarto-title-banner .abstract,
-.quarto-title-banner .quarto-abstract,
-#title-block-header .abstract,
-#title-block-header .quarto-abstract {
-  background: #f3f7fb !important;
-  color: #203a50 !important;
-  border-radius: 10px;
-  padding: 1rem 1.4rem;
+/* Report style: matches the look of the earlier update_S.html
+   (blue gradient title block, card abstract, card-style contents panel,
+   framed figures, striped tables). Only CSS; no YAML changes needed. */
+
+:root {
+  --navy: #11293e;
+  --ink: #263948;
+  --blue: #087cb3;
+  --rule: #dce9f1;
 }
-.quarto-title-banner .abstract p,
-.quarto-title-banner .quarto-abstract p,
-#title-block-header .abstract p,
-#title-block-header .quarto-abstract p {
-  color: #203a50 !important;
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Arial, sans-serif;
+  color: var(--ink);
+  font-size: 15.5px;
+  line-height: 1.67;
+}
+
+/* ---------- Title block: gradient banner holding title, authors, date, abstract ---------- */
+header#title-block-header {
+  background: linear-gradient(115deg, #0a5f89, #137baa);
+  border-radius: 0 0 16px 16px;
+  padding-bottom: 30px;
+  margin-bottom: 2.2rem;
+}
+header#title-block-header .quarto-title-banner {
+  background: transparent !important;
+  margin-bottom: 0;
+  padding-bottom: .4rem;
+}
+header#title-block-header h1.title {
+  color: #fff !important;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  line-height: 1.28;
+}
+header#title-block-header .code-tools-button { color: #e7f3ff !important; }
+header#title-block-header .quarto-title-meta-heading {
+  color: #b9dcf2 !important;
+  letter-spacing: .06em;
+}
+header#title-block-header .quarto-title-meta-contents,
+header#title-block-header .quarto-title-meta-contents p,
+header#title-block-header .author,
+header#title-block-header .affiliation,
+header#title-block-header .date {
+  color: #e7f3ff !important;
+}
+
+/* Abstract card inside the banner */
+header#title-block-header .abstract {
+  background: #f4f8fc !important;
+  color: #263948 !important;
+  border: 1px solid #d3e2ef;
+  border-radius: 10px;
+  padding: 1.2rem 1.6rem;
+  margin-top: 1.2rem;
+}
+header#title-block-header .abstract p { color: #263948 !important; }
+header#title-block-header .abstract .block-title {
+  color: #164b6d !important;
+  font-size: 1.15em;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* ---------- Table of contents: card panel, always fully expanded ---------- */
+#quarto-margin-sidebar nav#TOC {
+  background: #f7fafc;
+  border-left: 3px solid #c6deed;
+  border-radius: 8px;
+  padding: 18px 14px;
+  font-size: .86em;
+}
+nav#TOC #toc-title {
+  color: #0f668f;
+  font-size: .8em;
+  font-weight: 750;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+nav#TOC ul.collapse { display: block !important; }
+nav#TOC a.nav-link { color: #3a5466; }
+nav#TOC a.nav-link.active,
+nav#TOC a.nav-link:hover { color: var(--blue); }
+
+/* ---------- Headings ---------- */
+h2.anchored, main h1 {
+  color: #0e344e;
+}
+main section.level1 > h1,
+main h1:not(.title) {
+  font-size: 1.68em;
+  color: #0e344e;
+  padding-top: 20px;
+  border-top: 2px solid var(--rule);
+  letter-spacing: -.015em;
+}
+main h2 { font-size: 1.24em; color: #155778; border-bottom: none; }
+main h3 { font-size: 1.07em; color: #1a5777; }
+main h1 .header-section-number,
+main h2 .header-section-number,
+main h3 .header-section-number { color: inherit; }
+a { color: #087aa9; }
+strong { color: #172b38; }
+
+/* ---------- Figures: framed cards ---------- */
+.quarto-figure img,
+figure img {
+  border: 1px solid #d8e2e9;
+  border-radius: 8px;
+  box-shadow: 0 3px 15px rgba(30, 78, 121, .08);
+  background: #fff;
+}
+.figure-caption, figcaption {
+  color: #576d7c !important;
+  font-size: .88em;
+}
+
+/* ---------- Tables: header band + zebra rows ---------- */
+main table {
+  font-size: .88em;
+}
+main table thead th {
+  background: #e8f1f7;
+  color: #123d57;
+  font-weight: 700;
+  border-bottom: 1px solid #b2c9d8 !important;
+}
+main table tbody tr:nth-child(even) td,
+main table tbody tr:nth-child(even) th {
+  background: #f9fbfd;
+}
+main table td, main table th {
+  border-color: #dce7ef !important;
+}
+
+/* ---------- Code and output ---------- */
+details.code-fold > summary {
+  color: #30617d;
+  background: #f5f8fb;
+  border: 1px solid #dce5eb;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: .87em;
+}
+div.sourceCode {
+  border-radius: 8px;
+}
+.cell-output pre, .cell-output-stdout pre {
+  background: #f3f6f9;
+  border: 1px solid #dde6ee;
+  border-radius: 7px;
+  padding: 12px 14px;
+  font-size: .84em;
 }

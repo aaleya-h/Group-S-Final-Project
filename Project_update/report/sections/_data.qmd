@@ -1,0 +1,115 @@
+# Data
+
+## Sources
+
+The study uses two datasets:
+
+1. **Brilliant Earth diamonds** — 119,307 natural and lab-grown loose diamonds listed on brilliantearth.com, scraped with DiamondScraper on 29 November 2020. Data source: [OpenML – Brilliant Diamonds](https://www.openml.org/d/43355), accessed October 2026 (dataset ID 43355).
+2. **Cartier jewellery catalogue** — 692 jewellery products listed on Cartier's official website in April 2020. Data source: [Kaggle – Cartier Jewelry Catalog](https://www.kaggle.com/datasets/marcelopesse/cartier-jewelry-catalog/data), accessed October 2026.
+
+## Description
+
+The Brilliant Earth dataset contains one row per diamond with its listed price (USD), the 4Cs (carat, cut, color, clarity), shape (10 categories), certification laboratory (GIA, IGI, GCAL, HRD) and origin (natural: 70,313; lab: 48,994). All listings come from a single snapshot, so the data is cross-sectional.
+
+The Cartier dataset contains each product’s reference, category, title, listed price, material tags and a free-text description.
+
+## Loading Data
+
+Both data files are supplied in the project folder. The group diamond data is loaded from its **shared cleaned CSV** rather than the raw ARFF file.
+
+```{python}
+#| label: data-dimensions
+print("Brilliant Earth:", diamonds.shape)
+print("Cartier:", cartier.shape)
+display(diamonds[["price", "carat", "cut", "color", "clarity", "shape", "type", "report"]].head(3))
+```
+
+## Wrangling
+
+### General Transformations
+**Diamonds.** The raw file is in ARFF format, with 89 lines of metadata before the data, and was read with custom parameters. The following steps were applied:
+
+- The FL grade (202 diamonds) was merged with IF into a single top category, `FL_IF`, because FL alone is too small for reliable estimates.
+- The natural order of quality categories is reflected using explicit reference grades in the regressions below.
+- New variables were created: `log_price`, `log_carat`, `price_per_carat`, `carat_band` (five weight bands) and `natural` (1 = natural).
+
+**Cartier.** Collection, material and diamond presence were extracted from the product titles, tags and descriptions using text normalization and regular expressions:
+
+```{python}
+#| label: cartier-features
+import re
+import unicodedata
+
+def normalize_text(text):
+    text = str(text).lower()
+    text = text.replace("’", "'").replace("‘", "'")
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text)
+        if not unicodedata.combining(c)
+    )
+
+collections = [
+    "Juste un Clou", "Panthère", "Étincelle", "Trinity", "LOVE",
+    "Clash", "Cactus", "Amulette", "1895", "C de Cartier",
+    "Cartier d'Amour", "Diamants Légers", "Agrafe", "Ballerine",
+    "Reflection de Cartier", "Les Oiseaux Libérés",
+    "Caresse d'Orchidées", "Ecrou de Cartier", "Santos de Cartier",
+    "Pluie de Cartier", "Essential Lines", "Cartier Destinée",
+    "Faune et Flore de Cartier", "Coup d'Éclat de Cartier",
+    "Logo de Cartier",
+]
+
+def extract_collection(title):
+    normalized_title = normalize_text(title)
+    for collection in collections:
+        if normalize_text(collection) in normalized_title:
+            return collection
+    return "Other"
+
+def extract_material(tags):
+    tags = str(tags).lower()
+    if "white gold" in tags:
+        return "White gold"
+    elif "yellow gold" in tags:
+        return "Yellow gold"
+    elif "pink gold" in tags or "rose gold" in tags:
+        return "Rose gold"
+    elif "platinum" in tags:
+        return "Platinum"
+    return "Other"
+
+cartier["collection"] = cartier["title"].apply(extract_collection)
+cartier["material"] = cartier["tags"].apply(extract_material)
+cartier["has_diamond_mention"] = cartier["description"].str.contains(
+    r"\bdiamonds?\b", case=False, na=False, regex=True
+)
+
+cartier[["collection", "material", "has_diamond_mention"]].describe()
+```
+
+### Spotting Mistakes and Missing Data
+
+The shared diamond dataset has no missing values in the core explanatory variables. There are no impossible non-positive carat weights or prices.
+
+```{python}
+#| label: data-quality
+print("Missing values in model variables:")
+print(diamonds[["price", "carat", "cut", "color", "clarity", "shape", "report", "type"]].isna().sum())
+print("Duplicate diamond IDs:", diamonds["id"].duplicated().sum())
+print("Non-positive diamond prices:", int((diamonds["price"] <= 0).sum()))
+print("Non-positive diamond carats:", int((diamonds["carat"] <= 0).sum()))
+print("Unclassified Cartier collections:", int((cartier["collection"] == "Other").sum()))
+```
+
+The certification laboratories are distributed unevenly: in this snapshot, GIA appears only for natural diamonds and GCAL only for lab-grown diamonds; only IGI and HRD appear in both origin groups. This prevents a straightforward across-origin comparison of all four laboratories.
+
+### Listing Anomalies and Outliers
+
+```{python}
+#| label: outlier-summary
+print("Number of price observations flagged:", int(diamonds["outlier"].sum()))
+print("Percentage flagged: {:.2f}%".format(100 * diamonds["outlier"].mean()))
+print("Maximum listed price: ${:,.0f}".format(diamonds["price"].max()))
+```
+
+The IQR-based flag on `log_price` in the shared dataset identifies 887 high-price observations. They are retained rather than automatically removed. Flags do not by themselves prove an observation is erroneous; some may be exceptionally large or high-quality stones.

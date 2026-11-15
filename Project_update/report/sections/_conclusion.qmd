@@ -1,0 +1,25 @@
+# Conclusion
+
+## Summary of Progress and Preliminary Conclusions
+
+The group has moved beyond the original proposal to a reproducible, cleaned sample of **119,307 Brilliant Earth diamond listings** and a supplementary dataset of **692 Cartier jewellery products**. We completed data checks, flagged **887 high-price observations** without automatically deleting them, produced exploratory figures and summary tables, and estimated preliminary hedonic OLS models with HC3 robust standard errors. The EDA reveals an important compositional contrast: although lab-grown listings have a higher **raw median price** ($1,910 versus $1,590), they are much larger in median weight (1.06 versus 0.50 carat). The natural sample instead has a higher median price per carat ($3,275 versus approximately $1,716). These unconditional statistics answer a different question from the controlled regressions.
+
+The regressions indicate that the 4Cs and shape explain approximately **80.7% of variation in log listed prices** (RQ1), while adding diamond origin increases R² to **97.6%**. Holding these measured attributes constant, the estimated listed-price difference for natural origin is approximately **+161.4%** relative to lab-grown diamonds in this historical retailer snapshot (RQ2). Separate models suggest different conditional valuations of color, clarity and cut across the two markets (RQ3), but those coefficient differences still need formal joint tests. In RQ4, the IGI/HRD interaction with origin is negative and significant in the primary **log-carat** model, but **not significant** under linear or quadratic carat specifications. Therefore, its statistical significance should not be described as robust to weight transformations. The Cartier case study documents descriptive listed-price differences between finished jewellery collections and diamond mentions; it is not evidence of a causal brand or rarity premium. **Overall, the project's progress is substantial, but the conclusions describe conditional listing-price associations rather than verified consumer willingness to pay for exclusivity.**
+
+## Limitations
+
+1. **Historical, single-retailer snapshot.** The main data represent listed prices at Brilliant Earth in November 2020, not purchases, bids or realized market prices. Neither current market conditions nor other retailers can be inferred without further data.
+2. **Unobserved characteristics and confounding.** Fluorescence, polish, symmetry, proportions, promotions and inventory strategies are absent. The estimated origin differential therefore combines more than perceived rarity, and none of the regressions establishes a causal effect.
+3. **Sample-composition differences.** Natural and lab-grown stones differ markedly in weight and potentially in quality distributions; simple median comparisons can reverse relative to quality-adjusted estimates. The group uses controls and carat bands, but exact matching on all factors is not guaranteed.
+4. **Functional-form and residual assumptions.** Price is skewed and there are large outliers. HC3 addresses heteroskedasticity for standard errors but does not eliminate omitted-variable bias, dependence across listings, or model misspecification. The certification interaction loses 5%-level significance under alternative carat specifications.
+5. **Sparse certification support.** Only **235 HRD-certified natural diamonds** appear in the relevant data; GIA and GCAL are origin-specific in this snapshot, which limits extrapolation of the IGI/HRD comparison to all laboratories.
+6. **Cartier measurement and comparability.** Cartier listings are finished jewellery, not individual loose diamonds. A product description mentioning "diamond" is not a verified measure of stone quality, count or weight, and jewellery-price medians cannot be directly merged into loose-stone hedonic regressions.
+
+## Next Steps Toward the Final Report
+
+1. Formal test of market differences (question 3). Estimate a pooled model with interactions between origin and every attribute, and use joint (Wald) tests to check whether the differences in color, clarity and cut valuation between natural and lab-grown diamonds are statistically significant.
+2. Robustness to very large stones. Re-estimate all models excluding the 887 price outliers (or stones above 3 carats) to confirm that the premium and the attribute effects are not driven by a few extreme listings.
+3. Premium over time. Collect new snapshots of Brilliant Earth listings to test whether the natural premium is shrinking as lab-grown supply grows, which would directly inform retailers’ pricing strategy.
+4. Other retailers and transaction prices. Add listings from other sellers, and if possible actual sale prices, to separate the market-wide premium from Brilliant Earth’s own pricing policy and from the gap between listed and paid prices.
+
+**Status at submission:** the requested introduction, data description, EDA, preliminary analyses and progress summary are all included. The outstanding items above are proposed work for the final report rather than missing sections in this project update.
