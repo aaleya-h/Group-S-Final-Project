@@ -4,12 +4,14 @@
 
 The study uses two datasets:
 
-1. **Brilliant Earth:** 119,307 listings of natural and lab-grown loose diamonds collected on 29 November 2020. Source: OpenML, *Brilliant Diamonds* dataset (dataset ID 43355).
-2. **Cartier:** 692 jewellery product listings from April 2020. Source: [Kaggle, *Cartier Jewelry Catalog*](https://www.kaggle.com/datasets/marcelopesse/cartier-jewelry-catalog).
+1. **Brilliant Earth diamonds** — 119,307 natural and lab-grown loose diamonds listed on brilliantearth.com, scraped with DiamondScraper on 29 November 2020. Data source: [OpenML – Brilliant Diamonds](https://www.openml.org/d/43355), accessed October 2026 (dataset ID 43355).
+2. **Cartier jewellery catalogue** — 692 jewellery products listed on Cartier's official website in April 2020. Data source: [Kaggle – Cartier Jewelry Catalog](https://www.kaggle.com/datasets/marcelopesse/cartier-jewelry-catalog/data), accessed October 2026.
 
 ## Description
 
-Brilliant Earth provides the USD list price, carat weight, cut, color, clarity, shape, certification (`report`) and origin (`type`) for each stone. The two diamond origins are natural and lab-grown. Cartier contains reference IDs, product category, titles, prices, tags and descriptions.
+The Brilliant Earth dataset contains one row per diamond with its listed price (USD), the 4Cs (carat, cut, color, clarity), shape (10 categories), certification laboratory (GIA, IGI, GCAL, HRD) and origin (natural: 70,313; lab: 48,994). All listings come from a single snapshot, so the data is cross-sectional.
+
+The Cartier dataset contains each product’s reference, category, title, listed price, material tags and a free-text description.
 
 ## Loading Data
 
@@ -25,55 +27,64 @@ display(diamonds[["price", "carat", "cut", "color", "clarity", "shape", "type", 
 ## Wrangling
 
 ### General Transformations
+**Diamonds.** The raw file is in ARFF format, with 89 lines of metadata before the data, and was read with custom parameters. The following steps were applied:
 
-The common diamond file retains 119,307 observations. The rare `FL` clarity grade was combined with `IF` into `FL_IF`; the file contains variables `log_price`, `log_carat`, `price_per_carat`, `carat_band`, `natural` and the `outlier` indicator. The natural order of quality categories is reflected using **explicit reference grades in the regressions** below. Thus the baseline is not dependent on CSV import order.
+- The FL grade (202 diamonds) was merged with IF into a single top category, `FL_IF`, because FL alone is too small for reliable estimates.
+- The natural order of quality categories is reflected using explicit reference grades in the regressions below.
+- New variables were created: `log_price`, `log_carat`, `price_per_carat`, `carat_band` (five weight bands) and `natural` (1 = natural).
 
-Cartier collections and diamond-related information can be extracted from product names, tags and descriptions. For this report, we classify a **diamond mention** rather than claim verified diamond content.
+**Cartier.** Collection, material and diamond presence were extracted from the product titles, tags and descriptions using text normalization and regular expressions:
 
 ```{python}
-#| label: cartier-feature-extraction
+#| label: cartier-features
+import re
 import unicodedata
 
-known_collections = [
-    "Juste un Clou", "Panthère", "Étincelle", "Trinity", "LOVE", "Clash",
-    "Cactus", "Amulette", "1895", "C de Cartier", "Cartier d'Amour",
-    "Diamants Légers", "Agrafe", "Ballerine", "Reflection de Cartier",
-    "Les Oiseaux Libérés", "Caresse d'Orchidées", "Ecrou de Cartier",
-    "Santos de Cartier", "Pluie de Cartier", "Essential Lines",
-    "Cartier Destinée", "Faune et Flore de Cartier", "Coup d'Éclat de Cartier",
-    "Logo de Cartier"
+def normalize_text(text):
+    text = str(text).lower()
+    text = text.replace("’", "'").replace("‘", "'")
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text)
+        if not unicodedata.combining(c)
+    )
+
+collections = [
+    "Juste un Clou", "Panthère", "Étincelle", "Trinity", "LOVE",
+    "Clash", "Cactus", "Amulette", "1895", "C de Cartier",
+    "Cartier d'Amour", "Diamants Légers", "Agrafe", "Ballerine",
+    "Reflection de Cartier", "Les Oiseaux Libérés",
+    "Caresse d'Orchidées", "Ecrou de Cartier", "Santos de Cartier",
+    "Pluie de Cartier", "Essential Lines", "Cartier Destinée",
+    "Faune et Flore de Cartier", "Coup d'Éclat de Cartier",
+    "Logo de Cartier",
 ]
 
-def normalize_text(value):
-    value = str(value).lower().replace("’", "'")
-    return "".join(ch for ch in unicodedata.normalize("NFKD", value)
-                   if not unicodedata.combining(ch))
-
-def find_collection(title):
-    name = normalize_text(title)
-    for collection in known_collections:
-        if normalize_text(collection) in name:
+def extract_collection(title):
+    normalized_title = normalize_text(title)
+    for collection in collections:
+        if normalize_text(collection) in normalized_title:
             return collection
     return "Other"
 
-def find_material(tags):
-    text = str(tags).lower()
-    for term, label in [("white gold", "White gold"),
-                        ("yellow gold", "Yellow gold"),
-                        ("pink gold", "Rose gold"),
-                        ("rose gold", "Rose gold"),
-                        ("platinum", "Platinum")]:
-        if term in text:
-            return label
+def extract_material(tags):
+    tags = str(tags).lower()
+    if "white gold" in tags:
+        return "White gold"
+    elif "yellow gold" in tags:
+        return "Yellow gold"
+    elif "pink gold" in tags or "rose gold" in tags:
+        return "Rose gold"
+    elif "platinum" in tags:
+        return "Platinum"
     return "Other"
 
-cartier["collection"] = cartier["title"].map(find_collection)
-cartier["material"] = cartier["tags"].map(find_material)
+cartier["collection"] = cartier["title"].apply(extract_collection)
+cartier["material"] = cartier["tags"].apply(extract_material)
 cartier["has_diamond_mention"] = cartier["description"].str.contains(
-    r"\bdiamonds?\b", case=False, na=False, regex=True)
+    r"\bdiamonds?\b", case=False, na=False, regex=True
+)
 
-print("Cartier collections classified as Other:", (cartier["collection"] == "Other").sum())
-print("Cartier descriptions mentioning diamonds:", cartier["has_diamond_mention"].sum())
+cartier[["collection", "material", "has_diamond_mention"]].describe()
 ```
 
 ### Spotting Mistakes and Missing Data

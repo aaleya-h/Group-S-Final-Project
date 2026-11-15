@@ -1,10 +1,14 @@
 # Analysis
 
-Our preliminary quantitative approach is **hedonic ordinary least squares (OLS) regression** of the **logarithm of listed price**, with heteroskedasticity-robust (HC3) standard errors. We chose these interpretable models to isolate conditional associations for quality attributes, origin and certification while holding the other observed characteristics constant; maximizing predictive accuracy is not the main objective. Categorical variables enter as indicators relative to explicitly stated reference categories. These are conditional **associations**, not causal estimates. Carat enters as `log_carat` in the main RQ1–RQ4 specifications; RQ4 also reports linear and quadratic alternatives as sensitivity checks.
+All research questions are addressed with hedonic ordinary least squares (OLS) regressions of the logarithm of listed price. The log transformation is used because prices are strongly right-skewed (from USD 270 to over USD 1.3 million); in log form, coefficients can be read as approximate percentage differences, which makes them comparable across cheap and expensive diamonds. Carat enters as log_carat in all main specifications, so its coefficient is an elasticity; Question 4 also reports linear and quadratic carat alternatives as sensitivity checks.
+
+Categorical attributes (cut, color, clarity, shape) enter as indicators relative to explicitly stated reference categories: the lowest grade for cut, color and clarity (except in Question 3, where cut is measured against Very Good, a category well represented in both markets), and Asscher for shape. We use heteroskedasticity-robust (HC3) standard errors, since the variance of prices is likely larger for bigger and rarer diamonds.
+
+We chose these interpretable models to isolate the association of each attribute, origin and certification with price while holding the other observed characteristics constant; maximizing predictive accuracy is not the main objective. As the data are observational, all estimates are conditional associations, not causal effects.
 
 ## Question 1: Physical characteristics and price {#sec-rq1}
 
-We regress log price on the 4Cs and shape. The model R² describes the proportion of variation in **log price** explained by these measured attributes.
+**Method.** We estimate a multiple linear regression (OLS) of log price on carat, cut, color, clarity and shape. OLS is the standard tool for hedonic pricing: it decomposes a price into the contribution of each characteristic while holding the others constant. Its R² directly answers question 1, since it measures the share of price variation explained by these physical attributes. We chose a linear model over more flexible machine-learning methods because our goal is interpretation (how much each attribute is worth), not maximum predictive accuracy.
 
 ```{python}
 #| label: rq1-regression
@@ -25,7 +29,7 @@ This specification yields **R² ≈ 0.807** and a carat coefficient of **approxi
 
 ## Question 2: Price premium of natural diamonds {#sec-rq2}
 
-We add origin as an indicator to the Question 1 model. Exponentiating the origin coefficient converts a log-price coefficient to the corresponding conditional price ratio.
+**Method.** We add diamond origin (natural vs. lab-grown) as a dummy variable to the question 1 model. Because the 4Cs and shape are held constant, the origin coefficient isolates the price difference between physically comparable stones, which is exactly the premium asked in question 2. Converting the log coefficient with exp(β) − 1 gives the premium in percent. Comparing the R² with question 1 also shows how much explanatory power origin adds.
 
 ```{python}
 #| label: rq2-regression
@@ -41,11 +45,11 @@ print(f"Natural premium: {(np.exp(origin_beta)-1)*100:.1f}%")
 print(f"95% CI: {(np.exp(origin_ci.iloc[0])-1)*100:.1f}% to {(np.exp(origin_ci.iloc[1])-1)*100:.1f}%")
 ```
 
-The model produces **R² ≈ 0.976** and an estimated natural-origin price difference of **about +161.4%** (95% HC3 interval approximately 160.8–162.0%), conditional on the 4Cs and shape. This is distinct from the unadjusted EDA medians because origin groups have very different mixes of stones. The price difference cannot be attributed solely to rarity or exclusivity: unobserved characteristics and the retailer's listing policy may also contribute, alongside perceptions of rarity and luxury value [@wiedmann2009].
+The model produces **R² ≈ 0.976** and an estimated natural-origin price difference of **about +161.4%** (95% HC3 interval approximately 160.8–162.0%), conditional on the 4Cs and shape. This is distinct from the unadjusted EDA medians because origin groups have very different mixes of stones. The price difference cannot be attributed solely to rarity or exclusivity: unobserved characteristics and the retailer's listing policy may also contribute, alongside perceptions of rarity and luxury value [@wiedmann2009value].
 
 ## Question 3: How each market values physical attributes {#sec-rq3}
 
-We estimate separate log-price regressions for natural and lab-grown diamonds, using *Very Good* cut as the reference for the cut comparison. Differences between the resulting coefficients are descriptive comparisons; they are not in themselves formal tests that the markets differ.
+**Method.** We estimate the Question 1 model separately for natural and lab-grown diamonds. Separate models let every coefficient differ between the two markets, so we can compare (a) the R² of each market, which answers how much physical attributes explain prices, and (b) the price effect of each attribute, which answers how differently the markets value them. This is simpler to read than a single model with interactions on every variable; a formal test of the differences (e.g. a pooled model with origin interactions) is planned for the final report.
 
 ```{python}
 #| label: rq3-regressions
@@ -76,7 +80,7 @@ In this reproducible sample, **R² is about 0.977 among natural and 0.984 among 
 
 ## Question 4: Certification laboratory and price by origin {#sec-rq4}
 
-**Primary specification (updated to the latest RQ4 notebook).** GIA is found only in the natural market and GCAL only in the lab-grown market in this snapshot. We therefore compare the two laboratories present in both groups: **IGI and HRD**. The full-sample specification allows the price association of each physical attribute to differ by diamond origin and includes the laboratory × origin interaction. The primary carat specification is **log_carat**, not the outdated quadratic-only specification displayed in the earlier shared HTML.
+**Primary specification.** GIA is found only in the natural market and GCAL only in the lab-grown market in this snapshot. We therefore compare the two laboratories present in both groups: **IGI and HRD**. The full-sample specification allows the price association of each physical attribute to differ by diamond origin and includes the laboratory × origin interaction. The primary carat specification is **log_carat**.
 
 ```{python}
 #| label: tbl-rq4-lab-counts
@@ -201,7 +205,12 @@ display(rq4_robustness.round(4))
 
 ## Model assumptions
 
-We evaluate residual patterns for the Question 2 regression. Independence is plausible at the individual listing level but not guaranteed, since all prices are set by one retailer. Even with HC3 robust standard errors, observed data and model misspecification limit causal interpretation.
+OLS relies on several assumptions. We assess them on the Question 2 model, which includes all main variables:
+
+- **Linearity:** a first specification with carat in levels produced strongly curved residuals and implausible predictions for large stones (fitted prices above USD 1 billion). Using the log of carat (a log-log model) removed this pattern, so all main models use log_carat.
+- **Independence:** each listing is a distinct diamond, so observations are plausibly independent. However, all prices are set by a single retailer following the same pricing policy, so errors may be correlated in ways the model does not capture.
+- **No perfect multicollinearity:** each categorical variable has a reference category, so the model is identifiable.
+- **Constant variance of errors (homoskedasticity)** and **normality of errors:** checked in @fig-model-diagnostics.
 
 ```{python}
 #| label: fig-model-diagnostics
@@ -221,15 +230,14 @@ axes[1].set_title('Q-Q plot of residuals')
 plt.tight_layout()
 plt.show()
 ```
-
-Residual spread is not perfectly constant, so HC3 robust standard errors are useful. Approximate normality of residuals is not a requirement for unbiased OLS coefficients, and departures in the tails should still be reported rather than dismissed on the basis of sample size alone.
+@fig-model-diagnostics shows that residuals are centred around zero across the range of fitted values, with only a slight curvature for the cheapest diamonds. Their spread is not perfectly constant, which supports the use of HC3 robust standard errors. The Q-Q plot follows the normal line closely except in the upper tail, where a small number of diamonds are listed above what the model predicts. Approximate normality of residuals is not a requirement for unbiased OLS coefficients, but this departure in the tails is a reason to check that the results are not driven by a few very expensive stones. Even with robust standard errors, omitted variables and possible misspecification limit any causal interpretation.
 
 ## Preliminary Findings and Model Interpretation
 
-**Physical characteristics:** RQ1 reports how much observed quality attributes explain log listed prices. Carat is an important predictor, while cut, color, clarity and shape further explain price differences, consistent with hedonic-pricing research [@lee2014].
+- **Physical characteristics.** The 4Cs and shape explain about 81% of the variation in log prices (R² = 0.807, Section 4.1). This confirms that observable quality attributes are the main drivers of diamond prices, consistent with hedonic pricing theory, in which a product’s price reflects the implicit value of its characteristics [@lee2014shine]. Carat is the dominant attribute: a 1% increase in weight is associated with a 1.42% increase in price, so price rises more than proportionally with size. Of the remaining 19% of unexplained variation, adding diamond origin (Section 4.2) accounts for 17 percentage points, raising the R² to 0.976. For buyers, the 4Cs are a reliable guide to whether a price is fair, but only once origin is taken into account.
 
-**Natural premium:** the adjusted origin association is strongly positive in the group's shared report, in contrast with the unadjusted group medians. The coefficient cannot be uniquely attributed to perceived exclusivity, because the dataset omits potentially important characteristics and retailer strategy.
+- **Natural premium.** Holding the 4Cs and shape constant, natural diamonds are listed at approximately 161% higher prices than comparable lab-grown diamonds (95% CI with HC3 robust standard errors: 160.8%–162.0%; Section 4.2), meaning a natural stone is listed at roughly 2.6 times the price of a physically identical lab-grown one. Adding origin raises the R² from 0.807 to 0.976, so origin and physical attributes together explain almost all price variation. This is consistent with buyers valuing the perceived rarity and authenticity of natural stones [@wiedmann2009value], although the model cannot separate this from other explanations such as marketing or the retailer’s pricing strategy. Since the data is observational and reflects listed prices from a single retailer, this premium is a statistical association, not a causal effect, and may not hold for transaction prices or other sellers. For retailers, origin is by far the strongest pricing lever.
 
-**Market valuations:** the natural and lab-grown regressions show different descriptive coefficients for several quality characteristics, but formal tests would be needed to determine whether these differences are statistically significant.
+- **Two markets, two valuation logics.** Physical attributes explain prices almost equally well in both markets (R² = 0.977 for natural and 0.984 for lab-grown diamonds; Section 4.3), but the markets value attributes differently. The price elasticity of carat is similar (1.75 vs 1.69). Lab-grown diamonds, however, show much larger price differences for color (+93% for D vs J, compared with +63% for natural) and clarity (+112% for FL/IF vs SI2, compared with +68%), whereas cut matters for natural diamonds (+11.4% for Super Ideal vs Very Good) but hardly at all for lab-grown ones (+1.6%). One possible interpretation is that, since lab-grown stones are mass-produced, color and clarity become the main way to differentiate them, while in the natural market cut adds value on top of rarity. These differences have not yet been tested formally for statistical significance, which is planned for the final report.
 
-**Certification:** the updated primary IGI/HRD model produces a negative origin × laboratory interaction. Its significance is **sensitive** to the chosen carat functional form; the HRD natural sample is small. No causal laboratory price premium is identified.
+- **Certification.** Among the two laboratories that certify both origins (IGI and HRD), HRD certification is not associated with a significant price difference for natural diamonds (+1.3%, p = 0.32; Section 4.4). For lab-grown diamonds, however, HRD-certified stones are listed about 10% lower than comparable IGI-certified ones relative to the natural market (interaction −0.113, p < 0.001). This result is sensitive to how carat enters the model: with linear or quadratic carat the interaction remains negative but is no longer significant (p ≈ 0.13 and 0.11). Together with the small number of HRD-certified natural diamonds (235), certification effects should be treated as exploratory.

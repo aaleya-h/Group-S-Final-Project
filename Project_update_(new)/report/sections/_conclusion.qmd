@@ -17,10 +17,9 @@ The regressions indicate that the 4Cs and shape explain approximately **80.7% of
 
 ## Next Steps Toward the Final Report
 
-1. **Formal RQ3 coefficient comparison.** Fit one pooled model with interactions between origin and each physical attribute and perform joint Wald tests to determine which cross-market differences are statistically supported.
-2. **Model sensitivity.** Refit key RQ1–RQ3 specifications excluding the 887 flagged extreme-price observations and compare coefficients, confidence intervals and fit. Retain the RQ4 linear/quadratic tests and clearly report their implications.
-3. **Certification comparability.** Investigate matched or common-support subsamples by carat and quality, document the limited HRD-natural group, and avoid presenting laboratory associations as causal premiums.
-4. **Final visual and reporting checks.** Check figure captions, cross-references, consistent baselines and the interpretation of elasticities; run the Quarto report from a clean environment and confirm the submitted HTML contains all required figures and tables.
-5. **Extensions beyond this dataset.** If feasible, compare multiple retailers or newer listed-price snapshots and distinguish list prices from transaction prices. These additions would improve generalizability but are not required for this intermediate update.
+1. Formal test of market differences (question 3). Estimate a pooled model with interactions between origin and every attribute, and use joint (Wald) tests to check whether the differences in color, clarity and cut valuation between natural and lab-grown diamonds are statistically significant.
+2. Robustness to very large stones. Re-estimate all models excluding the 887 price outliers (or stones above 3 carats) to confirm that the premium and the attribute effects are not driven by a few extreme listings.
+3. Premium over time. Collect new snapshots of Brilliant Earth listings to test whether the natural premium is shrinking as lab-grown supply grows, which would directly inform retailers’ pricing strategy.
+4. Other retailers and transaction prices. Add listings from other sellers, and if possible actual sale prices, to separate the market-wide premium from Brilliant Earth’s own pricing policy and from the gap between listed and paid prices.
 
 **Status at submission:** the requested introduction, data description, EDA, preliminary analyses and progress summary are all included. The outstanding items above are proposed work for the final report rather than missing sections in this project update.
