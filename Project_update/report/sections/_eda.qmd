@@ -34,7 +34,7 @@ display(eda_summary.rename(columns={
 }).round(2))
 ```
 
-**Interpretation.** The lab-grown sample has a higher *unadjusted median listed price* (**$1,910 versus $1,590**) despite a far lower *median price per carat* (**about $1,716 versus $3,275**). A key reason is composition: the median lab-grown stone weighs **1.06 carats**, while the median natural stone weighs only **0.50 carat**. Therefore, the raw dollar-price medians should **not** be interpreted as evidence that lab-grown stones command a higher price for equivalent stones. Conversely, the median ratio of price per carat is not itself a quality-adjusted premium.
+Lab-grown diamonds have a higher median listed price ($1,910 versus $1,590) and more than twice the median weight (1.06 versus 0.50 carats) in this sample. The ranking reverses when prices are expressed per carat. The median price per carat for natural diamonds ($3,275) is about 1.91 times that for lab-grown diamonds ($1,716). These comparisons reflect the observed mix of weights, quality grades and shapes in each group.
 
 ### Distributions and outliers
 
@@ -50,11 +50,11 @@ In @fig-eda-boxplots, the two samples have different price spreads. Because thei
 
 ### Diamond size versus listed price
 
-![Listed price against carat weight, separated by diamond origin.](images/figures/03_price_vs_carat.png){#fig-eda-price-carat width="95%"}
+![Listed price against carat weight by origin. Both axes use logarithmic scales. The scatterplot uses a reproducible sample of 3,000 listings per origin.](images/figures/03_price_vs_carat.png){#fig-eda-price-carat width="95%"}
 
 The strong positive but nonlinear relationship in @fig-eda-price-carat suggests that using carat directly in a linear-price model would be restrictive. We therefore estimate the main hedonic regressions with `log_price` and `log_carat` and assess alternative carat forms in RQ4.
 
-![Median listed price by carat-weight band and origin.](images/figures/04_carat_band_medians.png){#fig-eda-carat-bands width="95%"}
+![Median listed price and median price per carat by weight band and origin. The medians use all listings in each group. Both panels use logarithmic price scales.](images/figures/04_carat_band_medians.png){#fig-eda-carat-bands width="95%"}
 
 ```{python}
 #| label: tbl-eda-carat-bands
@@ -69,7 +69,7 @@ carat_median_table = carat_median_table.rename(columns={'natural':'Natural ($)',
 display(carat_median_table.astype(int))
 ```
 
-The **within-band median listed price is higher for natural diamonds in every band** (see @fig-eda-carat-bands and the table). These are still broad weight bins, not exact matches on cut, color, clarity and shape; regression is needed for the adjusted comparison. For example, within 1–<1.5 carats, natural stones have a median listed price of **$5,570** versus **$2,020** for lab-grown stones.
+Natural diamonds have higher median listed prices and higher median prices per carat in each of the five weight bands (@fig-eda-carat-bands). Among stones weighing 1.00 to less than 1.50 carats, the median listed price is $5,570 for natural diamonds and $2,020 for lab-grown diamonds. The broad bands still contain stones with different weights, cut grades, colors, clarity grades and shapes. The regressions in the next section account for those measured characteristics.
 
 ### Composition of physical grades and certification laboratories
 
