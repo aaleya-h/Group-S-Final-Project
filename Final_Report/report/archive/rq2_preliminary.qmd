@@ -1,0 +1,20 @@
+## Question 2: Price premium of natural diamonds {#sec-rq2}
+
+**Method.** We add diamond origin (natural vs. lab-grown) as a dummy variable to the question 1 model. Because the 4Cs and shape are held constant, the origin coefficient isolates the price difference between physically comparable stones, which is exactly the premium asked in question 2. Converting the log coefficient with exp(β) − 1 gives the premium in percent. Comparing the R² with question 1 also shows how much explanatory power origin adds.
+
+```{python}
+#| label: rq2-regression
+model_rq2 = smf.ols(
+    physical_formula + ' + C(type, Treatment(reference="lab"))',
+    data=diamonds
+).fit(cov_type="HC3")
+origin_term = 'C(type, Treatment(reference="lab"))[T.natural]'
+origin_beta = model_rq2.params[origin_term]
+origin_ci = model_rq2.conf_int().loc[origin_term]
+print(f"R-squared: {model_rq2.rsquared:.3f}")
+print(f"Natural premium: {(np.exp(origin_beta)-1)*100:.1f}%")
+print(f"95% CI: {(np.exp(origin_ci.iloc[0])-1)*100:.1f}% to {(np.exp(origin_ci.iloc[1])-1)*100:.1f}%")
+```
+
+The model produces **R² ≈ 0.976** and an estimated natural-origin price difference of **about +161.4%** (95% HC3 interval approximately 160.8–162.0%), conditional on the 4Cs and shape. This is distinct from the unadjusted EDA medians because origin groups have very different mixes of stones. The price difference cannot be attributed solely to rarity or exclusivity: unobserved characteristics and the retailer's listing policy may also contribute, alongside perceptions of rarity and luxury value [@wiedmann2009value].
+

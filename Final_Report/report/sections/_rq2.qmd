@@ -1,0 +1,137 @@
+## Question 2: Price premium of natural diamonds {#sec-rq2}
+
+### Research Objective
+
+RQ2 asks: **What is the price premium for natural diamonds after controlling for physical characteristics?** Unadjusted price comparisons are affected by differences in the composition of natural and lab-grown listings. We therefore extend the baseline hedonic model from RQ1 to estimate an adjusted origin-related price differential.
+
+### Methodology and Model Specification
+
+The model retains the RQ1 specification, including `log_carat`, cut, color, clarity, and shape, and adds diamond origin as a categorical predictor with lab-grown diamonds as the reference group. The dependent variable remains `log_price`, and HC3 robust standard errors are used. Both models use the same 119,307 listings and the same physical-attribute reference categories.
+
+The specification imposes common physical-attribute coefficients across origins and an additive origin coefficient on the log-price scale. Exponentiating this coefficient gives the ratio of conditional geometric mean listed prices; subtracting one and multiplying by 100 gives the estimated percentage premium.
+
+### Main Results
+
+```{python}
+#| label: rq2-regression
+# Original improved RQ2 specification from the Project Update.
+model_rq2 = smf.ols(
+    physical_formula + ' + C(type, Treatment(reference="lab"))',
+    data=diamonds
+).fit(cov_type="HC3")
+origin_term = 'C(type, Treatment(reference="lab"))[T.natural]'
+origin_beta = model_rq2.params[origin_term]
+origin_ci = model_rq2.conf_int().loc[origin_term]
+print(f"R-squared: {model_rq2.rsquared:.3f}")
+print(f"Natural premium: {(np.exp(origin_beta)-1)*100:.1f}%")
+print(f"95% CI: {(np.exp(origin_ci.iloc[0])-1)*100:.1f}% to {(np.exp(origin_ci.iloc[1])-1)*100:.1f}%")
+```
+
+```{python}
+#| label: tbl-rq2-main
+#| tbl-cap: "Comparison of baseline hedonic models with and without diamond origin."
+rq2_comparison = pd.DataFrame({
+    "Model": ["RQ1: Physical characteristics", "RQ2: Physical characteristics + origin"],
+    "Observations": [int(model_rq1.nobs), int(model_rq2.nobs)],
+    "R-squared": [model_rq1.rsquared, model_rq2.rsquared]
+})
+assert model_rq1.nobs == model_rq2.nobs == len(diamonds)
+display(rq2_comparison.round(4).style.hide(axis="index"))
+print(f"Increase in R-squared: {100 * (model_rq2.rsquared - model_rq1.rsquared):.2f} percentage points")
+print(f"Origin coefficient: {origin_beta:.6f}")
+print("Origin p-value: < 0.001" if model_rq2.pvalues[origin_term] < 0.001 else f"Origin p-value: {model_rq2.pvalues[origin_term]:.4f}")
+```
+
+The estimated natural-origin premium is **161.4%** (95% HC3 confidence interval: **160.8%–162.0%**). In the additive model, natural diamonds have fitted conditional geometric mean listed prices approximately 2.61 times those of lab-grown diamonds, holding the included physical characteristics constant.
+
+As shown in @tbl-rq2-main, including origin increases the in-sample R-squared from approximately 0.807 to 0.976, an improvement of 16.92 percentage points. This reflects additional explanatory power for log prices, not the proportion of dollar prices causally attributable to origin or exclusivity.
+
+### Model Diagnostics
+
+The residual diagnostics from the Project Update are retained in purpose, with a reproducible random sample used for visualization. A linear specification of carat gave a considerably poorer fit; the main model uses log carat to better accommodate the nonlinear relationship between weight and price. Listings originate from one retailer, so independence cannot be established solely from the fact that they describe distinct diamonds.
+
+```{python}
+#| label: fig-model-diagnostics
+#| fig-cap: "Residual diagnostics for the RQ2 model (5,000 randomly sampled listings)"
+#| fig-width: 11
+#| fig-height: 4
+rng = np.random.default_rng(42)
+selected = rng.choice(len(model_rq2.resid), size=min(5000, len(model_rq2.resid)), replace=False)
+residuals = np.asarray(model_rq2.resid)[selected]
+fitted = np.asarray(model_rq2.fittedvalues)[selected]
+fig, axes = plt.subplots(1, 2, figsize=(11,4))
+axes[0].scatter(fitted, residuals, s=9, alpha=.23)
+axes[0].axhline(0, linestyle='--', color='red')
+axes[0].set(title='Residuals vs fitted', xlabel='Fitted log price', ylabel='Residual')
+stats.probplot(residuals, dist='norm', plot=axes[1])
+axes[1].set_title('Q-Q plot of residuals')
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: rq2-diagnostic-tests
+# Additional diagnostic checks from the final-report audit.
+from statsmodels.stats.diagnostic import het_breuschpagan
+rq2_bp = het_breuschpagan(model_rq2.resid, model_rq2.model.exog)
+print(f"Design matrix rank: {model_rq2.model.rank}/{model_rq2.model.exog.shape[1]}")
+print(f"Breusch-Pagan LM statistic: {rq2_bp[0]:,.2f}")
+print("Breusch-Pagan p-value: < 0.001" if rq2_bp[1] < 0.001 else f"Breusch-Pagan p-value: {rq2_bp[1]:.4f}")
+```
+
+The residual plots in @fig-model-diagnostics show nonconstant dispersion and deviations from the normal reference line, especially in the tails. The Breusch–Pagan test confirms evidence of heteroskedasticity (p < 0.001), supporting the use of HC3 standard errors. The design matrix has full column rank, ruling out exact collinearity in this specification, but not all forms of multicollinearity. HC3 does not correct omitted-variable bias, model misspecification, or potential dependence between listings.
+
+### Robustness Checks
+
+Additional robustness checks extend the original analysis by excluding the 887 listings flagged as price outliers and by comparing alternative functional forms for carat. The flexible specification uses a cubic B-spline of log carat with five degrees of freedom, consistent with the sensitivity analysis in RQ3. All models retain the same categorical controls and HC3 standard errors.
+
+```{python}
+#| label: tbl-rq2-robustness
+#| tbl-cap: "Sensitivity of the estimated natural-origin premium to outlier exclusion and the carat specification. All models use HC3 standard errors."
+from patsy import bs
+
+rq2_formula = physical_formula + ' + C(type, Treatment(reference="lab"))'
+rq2_no_outliers = diamonds.loc[diamonds["outlier"] == 0].copy()
+model_rq2_no_outliers = smf.ols(rq2_formula, data=rq2_no_outliers).fit(cov_type="HC3")
+model_rq2_spline = smf.ols(
+    rq2_formula.replace("log_carat", "bs(log_carat, df=5, degree=3)"),
+    data=diamonds
+).fit(cov_type="HC3")
+model_rq2_linear = smf.ols(
+    rq2_formula.replace("log_carat", "carat"),
+    data=diamonds
+).fit(cov_type="HC3")
+
+rq2_specs = {
+    "Primary: log carat": model_rq2,
+    "Without flagged outliers": model_rq2_no_outliers,
+    "Cubic spline of log carat": model_rq2_spline,
+    "Linear carat": model_rq2_linear
+}
+rq2_rows = []
+for rq2_name, rq2_model in rq2_specs.items():
+    rq2_beta = rq2_model.params[origin_term]
+    rq2_ci = rq2_model.conf_int().loc[origin_term]
+    rq2_rows.append({
+        "Specification": rq2_name,
+        "N": int(rq2_model.nobs),
+        "R-squared": rq2_model.rsquared,
+        "Premium (%)": 100 * np.expm1(rq2_beta),
+        "95% CI lower (%)": 100 * np.expm1(rq2_ci.iloc[0]),
+        "95% CI upper (%)": 100 * np.expm1(rq2_ci.iloc[1])
+    })
+rq2_robustness = pd.DataFrame(rq2_rows)
+display(rq2_robustness.round({"R-squared": 4, "Premium (%)": 2, "95% CI lower (%)": 2, "95% CI upper (%)": 2}).style.hide(axis="index"))
+```
+
+The premium remains close to the primary estimate after excluding flagged outliers (160.33%) and when using a cubic spline (161.45%). In contrast, the linear-carat specification yields a materially smaller premium (116.46%) and substantially lower in-sample fit. The findings are therefore robust to outlier exclusion and flexible modeling of log carat, but sensitive to the choice between linear and logarithmic weight specifications. This supports the use of the log-carat baseline rather than a claim that the estimated premium is invariant to all modeling decisions.
+
+### Interpretation and Limitations
+
+The large positive origin coefficient indicates pricing differentiation within the observed catalogue. The luxury value framework of @wiedmann2009value provides context for possible symbolic interpretations, but the data cannot distinguish these from costs, supply conditions, retailer policies, or omitted product attributes. The estimate is not a causal measure of exclusivity or willingness to pay.
+
+The common premium is a feature of the additive model, which assumes that physical-attribute pricing coefficients are identical across origins. RQ3 relaxes this restriction through separate and pooled interaction models. Thus, the premium estimated here is a baseline conditional contrast, not a universal markup for every diamond. Uneven product composition also limits comparisons for poorly represented combinations of characteristics.
+
+### Answer to Research Question 2
+
+After controlling for carat weight, cut, color, clarity, and shape, the baseline hedonic model estimates a natural-origin price premium of approximately **161.4%** (95% HC3 confidence interval: 160.8%–162.0%). Including origin raises the explained variation in log listed prices from 80.7% to 97.6%. The estimate is stable under outlier exclusion and flexible log-carat modeling, but depends on the functional form and common-coefficient assumptions. It describes a conditional association in the historical Brilliant Earth catalogue, rather than a causal measure of exclusivity or willingness to pay.

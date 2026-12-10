@@ -1,0 +1,1340 @@
+## Question 3: Cross-Market Differences in Physical Attribute Pricing {#sec-rq3}
+
+### Research Objective
+
+To what extent are the prices of natural and lab-grown diamonds explained by their physical attributes, and how differently does each market value these attributes?
+
+RQ3 extends RQ1 and RQ2 by testing whether physical attribute coefficients differ across diamond origins, rather than assuming a common pricing structure with a constant origin differential. Here, differences in valuation refer to conditional listed-price associations, not directly observed consumer preferences.
+
+### Methodology and Model Specification
+
+The shared Brilliant Earth sample contains 119,307 listings (70,313 natural and 48,994 lab-grown). All modeled physical attribute categories occur in both groups, although their distributions differ. The primary analysis retains the 887 flagged price outliers; their influence is examined below.
+
+Separate hedonic OLS regressions explain log listed price using log carat, cut, color, clarity, and shape. Both use HC3 robust standard errors and identical reference categories:
+
+| Attribute | Specification | Reference category |
+|---|---|---|
+| Carat | Natural logarithm | — |
+| Cut | Categorical | Very Good |
+| Color | Categorical | J |
+| Clarity | Categorical | SI2 |
+| Shape | Categorical | Asscher |
+
+Very Good is well represented in both groups. Unlike the Fair reference used in RQ1 and RQ2, this choice facilitates cross-origin contrasts without changing fitted values for an otherwise equivalent model. Log-carat coefficients represent elasticities; categorical contrasts are converted to relative differences in conditional geometric mean listed prices using the transformation in the General Analytical Framework.
+
+To formally compare the separate regressions, a pooled model allows the intercept and every physical attribute coefficient to vary by origin:
+
+$$
+\ln(P_i)=\alpha+\delta N_i+\mathbf{X}_i^\top\boldsymbol{\beta}+N_i\mathbf{X}_i^\top\boldsymbol{\gamma}+\varepsilon_i
+$$
+
+Here, $N_i=1$ for natural and $0$ for lab-grown diamonds; $\mathbf{X}_i$ contains log carat and categorical indicators. The vector $\boldsymbol{\beta}$ gives lab-grown coefficients, and $\boldsymbol{\gamma}$ gives natural-minus-lab-grown coefficient differences. HC3 robust Wald tests examine the global null $H_0:\boldsymbol{\gamma}=\mathbf{0}$ (26 restrictions) and five attribute-specific null hypotheses. The group tests are also evaluated using a Bonferroni-adjusted threshold of 0.01. Individual interaction intervals are pointwise and exploratory.
+
+### Main Results and Visualizations
+
+#### Model Fit and Joint Tests
+
+```{python}
+#| label: tbl-rq3-model-performance
+#| tbl-cap: "Explanatory power of the origin-specific hedonic regression models"
+
+# Reproduce the original RQ3 specification
+physical_formula_rq3 = (
+    'log_price ~ log_carat '
+    '+ C(cut, Treatment(reference="Very Good")) '
+    '+ C(color, Treatment(reference="J")) '
+    '+ C(clarity, Treatment(reference="SI2")) '
+    '+ C(shape, Treatment(reference="Asscher"))'
+)
+
+# Estimate the natural diamond model
+model_rq3_natural = smf.ols(
+    physical_formula_rq3,
+    data=diamonds.query('type == "natural"')
+).fit(cov_type="HC3")
+
+# Estimate the lab-grown diamond model
+model_rq3_lab = smf.ols(
+    physical_formula_rq3,
+    data=diamonds.query('type == "lab"')
+).fit(cov_type="HC3")
+
+# Compare explanatory power
+model_performance_rq3 = pd.DataFrame([
+    {
+        "Diamond origin": origin,
+        "Observations": int(model.nobs),
+        "R-squared": model.rsquared,
+        "Adjusted R-squared": model.rsquared_adj
+    }
+    for origin, model in [
+        ("Natural", model_rq3_natural),
+        ("Lab-grown", model_rq3_lab)
+    ]
+])
+
+display(model_performance_rq3.round(4))
+```
+
+Physical characteristics explain **97.71% of the variation in log listed prices among natural diamonds and 98.36% among lab-grown diamonds**. These in-sample statistics are not evidence of out-of-sample predictive superiority, particularly because the groups have different price and attribute distributions.
+
+::: {.callout-note collapse="true" title="Supplementary results: pooled model fit and specification checks"}
+
+```{python}
+#| label: tbl-rq3-pooled-model
+#| tbl-cap: "Pooled interaction model fit and specification consistency"
+
+# Validate the binary origin indicator
+assert (
+    diamonds["natural"]
+    == diamonds["type"].eq("natural").astype(int)
+).all()
+
+# Specify the pooled interaction model
+interaction_formula_rq3 = (
+    'log_price ~ natural * ('
+    'log_carat '
+    '+ C(cut, Treatment(reference="Very Good")) '
+    '+ C(color, Treatment(reference="J")) '
+    '+ C(clarity, Treatment(reference="SI2")) '
+    '+ C(shape, Treatment(reference="Asscher"))'
+    ')'
+)
+
+# Estimate the pooled model
+model_rq3_interaction = smf.ols(
+    interaction_formula_rq3,
+    data=diamonds
+).fit(cov_type="HC3")
+
+# Compare residual sums of squares
+separate_ssr = (
+    model_rq3_natural.ssr +
+    model_rq3_lab.ssr
+)
+
+equivalent_fit = np.isclose(
+    model_rq3_interaction.ssr,
+    separate_ssr
+)
+
+# Verify model consistency
+assert int(model_rq3_interaction.nobs) == len(diamonds)
+
+assert (
+    model_rq3_interaction.model.rank
+    == len(model_rq3_interaction.params)
+)
+
+assert equivalent_fit
+
+# Summarize the model
+pooled_summary_rq3 = pd.DataFrame({
+    "Model characteristic": [
+        "Observations",
+        "R-squared",
+        "Estimated parameters",
+        "Design matrix rank",
+        "Covariance estimator",
+        "Equivalent fit to separate models"
+    ],
+    "Result": [
+        f"{int(model_rq3_interaction.nobs):,}",
+        f"{model_rq3_interaction.rsquared:.4f}",
+        len(model_rq3_interaction.params),
+        model_rq3_interaction.model.rank,
+        model_rq3_interaction.cov_type,
+        "Yes" if equivalent_fit else "No"
+    ]
+})
+
+display(pooled_summary_rq3)
+```
+
+:::
+
+The pooled interaction model has an R-squared of 0.9801 and full design-matrix rank (54/54). Its residual sum of squares equals the combined residual sum of squares of the separate models, confirming numerical consistency.
+
+```{python}
+#| label: tbl-rq3-wald-tests
+#| tbl-cap: "Global and attribute-specific HC3 robust Wald tests"
+
+# Identify all origin-attribute interaction coefficients
+interaction_terms = [
+    term
+    for term in model_rq3_interaction.params.index
+    if term.startswith("natural:")
+]
+
+assert len(interaction_terms) == 26
+
+# Conduct the global Wald test
+global_wald_test = model_rq3_interaction.wald_test(
+    ", ".join(
+        f"{term} = 0"
+        for term in interaction_terms
+    ),
+    use_f=False,
+    scalar=True
+)
+
+# Define attribute-specific interaction groups
+attribute_groups = {
+    "Carat": "natural:log_carat",
+    "Cut": "natural:C(cut,",
+    "Color": "natural:C(color,",
+    "Clarity": "natural:C(clarity,",
+    "Shape": "natural:C(shape,"
+}
+
+# Conduct the attribute-specific Wald tests
+wald_results = []
+
+for attribute, prefix in attribute_groups.items():
+
+    terms = [
+        term for term in interaction_terms
+        if term.startswith(prefix)
+    ]
+
+    assert len(terms) > 0
+
+    test = model_rq3_interaction.wald_test(
+        ", ".join(
+            f"{term} = 0"
+            for term in terms
+        ),
+        use_f=False,
+        scalar=True
+    )
+
+    wald_results.append({
+        "Attribute": attribute,
+        "Restrictions": len(terms),
+        "Wald chi-square": float(test.statistic),
+        "p-value": float(test.pvalue)
+    })
+
+wald_results = pd.DataFrame(wald_results)
+
+# Apply the Bonferroni significance threshold
+bonferroni_alpha = 0.05 / len(attribute_groups)
+
+wald_results["Significant at 5%"] = (
+    wald_results["p-value"] < 0.05
+)
+
+wald_results["Significant after Bonferroni"] = (
+    wald_results["p-value"] < bonferroni_alpha
+)
+
+# Combine global and attribute-specific results
+global_result = pd.DataFrame([{
+    "Attribute": "All physical attributes",
+    "Restrictions": len(interaction_terms),
+    "Wald chi-square": float(global_wald_test.statistic),
+    "p-value": float(global_wald_test.pvalue),
+    "Significant at 5%":
+        float(global_wald_test.pvalue) < 0.05,
+    "Significant after Bonferroni": "Not applicable"
+}])
+
+wald_summary = pd.concat(
+    [global_result, wald_results],
+    ignore_index=True
+)
+
+# Format results for academic reporting
+wald_display = wald_summary.copy()
+
+wald_display["Wald chi-square"] = (
+    wald_display["Wald chi-square"]
+    .map(lambda x: f"{x:,.2f}")
+)
+
+wald_display["p-value"] = (
+    wald_display["p-value"]
+    .map(lambda x: "< 0.001" if x < 0.001
+         else f"{x:.3f}")
+)
+
+wald_display = wald_display.replace({
+    True: "Yes",
+    False: "No"
+})
+
+display(wald_display)
+```
+
+The global Wald test rejects equality of the physical attribute coefficients ($\chi^2=25,935.17$, $df=26$, $p<0.001$). All five attribute-specific tests remain significant after Bonferroni correction. Heterogeneity therefore extends beyond weight to cut, color, clarity, and shape. A significant group test does not imply that every category differs, and statistical significance does not establish economic importance.
+
+#### Carat Elasticity
+
+```{python}
+#| label: tbl-rq3-carat-elasticity
+#| tbl-cap: "Estimated carat price elasticities and 95% HC3 confidence intervals"
+
+elasticity_rows = []
+
+for origin, model, term in [
+    ("Natural", model_rq3_natural, "log_carat"),
+    ("Lab-grown", model_rq3_lab, "log_carat"),
+    (
+        "Natural minus Lab-grown",
+        model_rq3_interaction,
+        "natural:log_carat"
+    )
+]:
+    lower, upper = model.conf_int().loc[term]
+
+    elasticity_rows.append({
+        "Origin or contrast": origin,
+        "Elasticity or difference": model.params[term],
+        "95% CI lower": lower,
+        "95% CI upper": upper
+    })
+
+elasticity_comparison_rq3 = pd.DataFrame(
+    elasticity_rows
+)
+
+display(elasticity_comparison_rq3.round(4))
+```
+
+Estimated elasticities are 1.7541 for natural and 1.6929 for lab-grown diamonds. Holding other modeled characteristics constant, a 1% increase in carat weight is associated with approximately 1.75% and 1.69% higher conditional geometric mean listed prices, respectively. Both relationships are more than proportional. The difference of 0.0612 (95% HC3 CI: [0.0573, 0.0651]) is statistically significant but relatively modest in magnitude.
+
+#### Selected Attribute Contrasts
+
+::: {.callout-note collapse="true" title="Supplementary results: numerical estimates and confidence intervals"}
+
+```{python}
+#| label: tbl-rq3-coefficient-comparison
+#| tbl-cap: "Selected conditional percentage price differences and 95% HC3 confidence intervals"
+
+# Select the original notebook's attribute contrasts
+selected_terms = {
+    "Cut: Super Ideal vs Very Good":
+        'C(cut, Treatment(reference="Very Good"))[T.Super Ideal]',
+
+    "Color: D vs J":
+        'C(color, Treatment(reference="J"))[T.D]',
+
+    "Clarity: FL/IF vs SI2":
+        'C(clarity, Treatment(reference="SI2"))[T.FL_IF]',
+
+    "Shape: Round vs Asscher":
+        'C(shape, Treatment(reference="Asscher"))[T.Round]'
+}
+
+coefficient_rows = []
+
+# Extract coefficients and transform confidence intervals
+for origin, model in [
+    ("Natural", model_rq3_natural),
+    ("Lab-grown", model_rq3_lab)
+]:
+
+    for attribute, term in selected_terms.items():
+
+        beta = model.params[term]
+        lower, upper = model.conf_int().loc[term]
+
+        coefficient_rows.append({
+            "Attribute": attribute,
+            "Origin": origin,
+            "Price difference (%)": np.expm1(beta) * 100,
+            "CI lower": np.expm1(lower) * 100,
+            "CI upper": np.expm1(upper) * 100
+        })
+
+coefficient_comparison = pd.DataFrame(
+    coefficient_rows
+)
+
+display(coefficient_comparison.round(2))
+```
+
+:::
+
+```{python}
+#| label: fig-rq3-attribute-pricing
+#| fig-cap: "Estimated conditional percentage price differences for selected physical attribute contrasts by diamond origin. Error bars represent 95% HC3 confidence intervals."
+#| fig-width: 12
+#| fig-height: 6
+
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(figsize=(12, 6))
+
+attributes = list(selected_terms.keys())
+positions = np.arange(len(attributes))
+
+colors_rq3 = {
+    "Natural": "#9B8160",
+    "Lab-grown": "#5486C5"
+}
+
+for origin, offset in [
+    ("Natural", -0.18),
+    ("Lab-grown", 0.18)
+]:
+
+    subset = (
+        coefficient_comparison[
+            coefficient_comparison["Origin"] == origin
+        ]
+        .set_index("Attribute")
+        .loc[attributes]
+    )
+
+    values = subset["Price difference (%)"]
+
+    errors = np.array([
+        values - subset["CI lower"],
+        subset["CI upper"] - values
+    ])
+
+    bars = ax.barh(
+        positions + offset,
+        values,
+        height=0.32,
+        xerr=errors,
+        capsize=3,
+        color=colors_rq3[origin],
+        label=origin
+    )
+
+    ax.bar_label(
+        bars,
+        fmt="%.1f%%",
+        padding=7
+    )
+
+ax.set_yticks(positions)
+ax.set_yticklabels(attributes)
+ax.invert_yaxis()
+
+ax.axvline(
+    0,
+    color="black",
+    linewidth=0.8
+)
+
+ax.set_xlabel(
+    "Estimated relative price difference (%)"
+)
+
+ax.set_title(
+    "Physical Attribute Pricing Across Diamond Origins",
+    fontweight="bold"
+)
+
+ax.legend()
+ax.margins(x=0.22)
+
+plt.tight_layout()
+plt.show()
+```
+
+The selected contrasts in @fig-rq3-attribute-pricing illustrate economically relevant differences:
+
+- **Cut:** Super Ideal versus Very Good is associated with +11.45% for natural diamonds and +1.62% for lab-grown diamonds.
+- **Color:** D versus J is associated with +63.38% and +93.01%, respectively.
+- **Clarity:** FL/IF versus SI2 is associated with +68.43% and +112.09%. The lab-grown interval is wider (94.24%–131.59%), reflecting limited representation (59 versus 3,810 natural observations).
+- **Shape:** Round versus Asscher is associated with +36.97% and +8.96%, respectively.
+
+These conditional contrasts suggest larger relative pricing differences for selected cut and shape categories among natural diamonds and selected color and clarity categories among lab-grown diamonds. They do not establish the same ordering for every grade or shape.
+
+::: {.callout-note collapse="true" title="Supplementary results: all 26 origin-attribute interactions"}
+
+```{python}
+#| label: fig-rq3-interaction-coefficients
+#| fig-cap: "Origin-attribute interaction coefficients from the pooled hedonic regression. Error bars represent pointwise 95% HC3 confidence intervals. Positive coefficients indicate larger conditional log-price contrasts or elasticities among natural diamonds."
+#| fig-width: 11
+#| fig-height: 12
+
+# Extract interaction coefficients
+interaction_ci = (
+    model_rq3_interaction.conf_int()
+    .loc[interaction_terms]
+)
+
+interaction_results = pd.DataFrame({
+    "Coefficient":
+        model_rq3_interaction.params.loc[
+            interaction_terms
+        ],
+
+    "CI lower": interaction_ci[0],
+
+    "CI upper": interaction_ci[1],
+
+    "p-value":
+        model_rq3_interaction.pvalues.loc[
+            interaction_terms
+        ]
+})
+
+interaction_results["Significant"] = (
+    interaction_results["p-value"] < 0.05
+)
+
+# Create readable coefficient labels
+def clean_interaction_label(term):
+
+    if term == "natural:log_carat":
+        return "Carat elasticity"
+
+    variable = term.split("C(")[1].split(",")[0]
+    category = term.split("[T.")[1].rstrip("]")
+
+    if category == "FL_IF":
+        category = "FL/IF"
+
+    return f"{variable.capitalize()}: {category}"
+
+interaction_plot = interaction_results.copy()
+
+interaction_plot["Label"] = [
+    clean_interaction_label(term)
+    for term in interaction_plot.index
+]
+
+interaction_plot = interaction_plot.sort_values(
+    "Coefficient"
+)
+
+# Visualize all interaction coefficients
+fig, ax = plt.subplots(figsize=(11, 12))
+
+for i, (_, result) in enumerate(
+    interaction_plot.iterrows()
+):
+
+    beta = result["Coefficient"]
+
+    color = (
+        "#9B8160" if beta > 0 else "#5486C5"
+    )
+
+    if not result["Significant"]:
+        color = "#999999"
+
+    ax.errorbar(
+        beta,
+        i,
+        xerr=[[
+            beta - result["CI lower"]
+        ], [
+            result["CI upper"] - beta
+        ]],
+        fmt="o",
+        color=color,
+        capsize=3
+    )
+
+ax.set_yticks(range(len(interaction_plot)))
+ax.set_yticklabels(interaction_plot["Label"])
+
+ax.axvline(
+    0,
+    color="black",
+    linestyle="--",
+    linewidth=1
+)
+
+ax.set_xlabel(
+    "Interaction coefficient (Natural minus Lab-grown)"
+)
+
+ax.set_title(
+    "Cross-Market Differences in Physical Attribute Coefficients",
+    fontweight="bold"
+)
+
+# Explain the direction and significance of coefficients
+from matplotlib.lines import Line2D
+
+legend_elements = [
+    Line2D(
+        [0], [0],
+        marker="o",
+        color="#9B8160",
+        linestyle="None",
+        label="Positive interaction"
+    ),
+    Line2D(
+        [0], [0],
+        marker="o",
+        color="#5486C5",
+        linestyle="None",
+        label="Negative interaction"
+    ),
+    Line2D(
+        [0], [0],
+        marker="o",
+        color="#999999",
+        linestyle="None",
+        label="Not significant at 5%"
+    )
+]
+
+ax.legend(
+    handles=legend_elements,
+    loc="lower right"
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+In @fig-rq3-interaction-coefficients, positive coefficients indicate larger conditional log-price contrasts (or carat elasticity) among natural diamonds. Twenty-five interactions are individually significant at 5% before multiplicity adjustment; Princess versus Asscher is the exception. Selected estimates are 0.0924 (Super Ideal cut), −0.1667 (D color), −0.2305 (FL/IF clarity), 0.2287 (Round shape), and 0.0612 (log carat). These are coefficient differences, not percentage-point differences between transformed premiums. The joint tests remain the primary inferential evidence.
+
+:::
+
+### Robustness Checks and Diagnostics
+
+#### Sensitivity to Flagged Outliers
+
+The separate and pooled models are re-estimated after excluding 887 flagged observations, leaving 118,420 listings (69,790 natural and 48,630 lab-grown). The same reference categories and HC3 covariance estimator are used.
+
+::: {.callout-note collapse="true" title="Supplementary results: outlier sensitivity and coefficient comparisons"}
+
+```{python}
+#| label: tbl-rq3-outlier-sensitivity
+#| tbl-cap: "Model performance before and after excluding flagged price outliers"
+
+# Construct the restricted estimation sample
+diamonds_no_outliers = diamonds[
+    diamonds["outlier"] == 0
+].copy()
+
+# Re-estimate the natural diamond model
+model_natural_robust = smf.ols(
+    physical_formula_rq3,
+    data=diamonds_no_outliers.query('type == "natural"')
+).fit(cov_type="HC3")
+
+# Re-estimate the lab-grown diamond model
+model_lab_robust = smf.ols(
+    physical_formula_rq3,
+    data=diamonds_no_outliers.query('type == "lab"')
+).fit(cov_type="HC3")
+
+# Re-estimate the pooled interaction model
+model_interaction_robust = smf.ols(
+    interaction_formula_rq3,
+    data=diamonds_no_outliers
+).fit(cov_type="HC3")
+
+# Verify model identification
+assert (
+    model_interaction_robust.model.rank
+    == len(model_interaction_robust.params)
+)
+
+# Compare model performance
+robustness_performance = pd.DataFrame([
+    {
+        "Model": name,
+        "Original N": int(original.nobs),
+        "Restricted N": int(robust.nobs),
+        "Original R-squared": original.rsquared,
+        "Restricted R-squared": robust.rsquared
+    }
+    for name, original, robust in [
+        (
+            "Natural",
+            model_rq3_natural,
+            model_natural_robust
+        ),
+        (
+            "Lab-grown",
+            model_rq3_lab,
+            model_lab_robust
+        ),
+        (
+            "Pooled interaction",
+            model_rq3_interaction,
+            model_interaction_robust
+        )
+    ]
+])
+
+display(robustness_performance.round(4))
+```
+
+```{python}
+#| label: tbl-rq3-outlier-coefficients
+#| tbl-cap: "Selected interaction coefficients and sensitivity to flagged outliers"
+
+# Compare interaction coefficients and confidence intervals
+original_ci_rq3 = model_rq3_interaction.conf_int()
+robust_ci_rq3 = model_interaction_robust.conf_int()
+
+robustness_comparison = pd.DataFrame({
+
+    "Original coefficient":
+        model_rq3_interaction.params.loc[
+            interaction_terms
+        ],
+
+    "Restricted coefficient":
+        model_interaction_robust.params.loc[
+            interaction_terms
+        ],
+
+    "Original CI lower":
+        original_ci_rq3.loc[interaction_terms, 0],
+
+    "Original CI upper":
+        original_ci_rq3.loc[interaction_terms, 1],
+
+    "Restricted CI lower":
+        robust_ci_rq3.loc[interaction_terms, 0],
+
+    "Restricted CI upper":
+        robust_ci_rq3.loc[interaction_terms, 1],
+
+    "Original p-value":
+        model_rq3_interaction.pvalues.loc[
+            interaction_terms
+        ],
+
+    "Restricted p-value":
+        model_interaction_robust.pvalues.loc[
+            interaction_terms
+        ]
+})
+
+robustness_comparison["Same sign"] = (
+    np.sign(
+        robustness_comparison["Original coefficient"]
+    )
+    == np.sign(
+        robustness_comparison["Restricted coefficient"]
+    )
+)
+
+robustness_comparison["Same significance"] = (
+    (
+        robustness_comparison["Original p-value"]
+        < 0.05
+    )
+    == (
+        robustness_comparison["Restricted p-value"]
+        < 0.05
+    )
+)
+
+# Summarize coefficient stability
+print(
+    "Interactions retaining their original sign:",
+    robustness_comparison["Same sign"].sum(),
+    "/",
+    len(robustness_comparison)
+)
+
+print(
+    "Interactions retaining their significance status:",
+    robustness_comparison["Same significance"].sum(),
+    "/",
+    len(robustness_comparison)
+)
+
+# Display selected economically relevant contrasts
+selected_robustness_terms = [
+    term for term in interaction_terms
+    if term.endswith("[T.FL_IF]")
+    or term.endswith("[T.VVS1]")
+    or term == "natural:log_carat"
+]
+
+robustness_selected = (
+    robustness_comparison
+    .loc[selected_robustness_terms]
+    .copy()
+)
+
+robustness_selected.index = [
+    clean_interaction_label(term)
+    for term in robustness_selected.index
+]
+
+robustness_selected.index.name = "Interaction"
+
+# Present p-values without rounding them to zero
+for column in [
+    "Original p-value",
+    "Restricted p-value"
+]:
+    robustness_selected[column] = (
+        robustness_selected[column]
+        .map(
+            lambda p: "< 0.001"
+            if p < 0.001 else f"{p:.4f}"
+        )
+    )
+
+display(
+    robustness_selected[[
+        "Original coefficient",
+        "Restricted coefficient",
+        "Restricted CI lower",
+        "Restricted CI upper",
+        "Original p-value",
+        "Restricted p-value"
+    ]].round(4)
+)
+```
+
+```{python}
+#| label: tbl-rq3-outlier-wald
+#| tbl-cap: "HC3 robust Wald tests after excluding flagged price outliers"
+
+# Define the interaction groups
+test_groups_rq3 = {
+    "All physical attributes": interaction_terms
+}
+
+for attribute, prefix in attribute_groups.items():
+
+    test_groups_rq3[attribute] = [
+        term for term in interaction_terms
+        if term.startswith(prefix)
+    ]
+
+# Repeat the Wald tests on the restricted sample
+robust_wald_rows = []
+
+for attribute, terms in test_groups_rq3.items():
+
+    test = model_interaction_robust.wald_test(
+        ", ".join(
+            f"{term} = 0" for term in terms
+        ),
+        use_f=False,
+        scalar=True
+    )
+
+    robust_wald_rows.append({
+        "Attribute": attribute,
+        "Restrictions": len(terms),
+        "Wald chi-square": float(test.statistic),
+        "p-value": float(test.pvalue)
+    })
+
+robustness_wald = pd.DataFrame(robust_wald_rows)
+
+robustness_wald_display = robustness_wald.copy()
+
+robustness_wald_display["p-value"] = (
+    robustness_wald_display["p-value"]
+    .map(
+        lambda p: "< 0.001"
+        if p < 0.001 else f"{p:.3f}"
+    )
+)
+
+display(robustness_wald_display.round(2))
+```
+
+:::
+
+The pooled R-squared declines slightly from 0.9801 to 0.9791, although the sample and outcome distribution change. All 26 interactions retain their signs, and 25 retain their individual significance status. The FL/IF interaction weakens from −0.2305 to −0.1030 (55.3% reduction in absolute magnitude; restricted-sample $p=0.0371$). VVS1 loses significance (−0.0172 to −0.0034; $p=0.5009$). Nevertheless, the global Wald test remains significant ($\chi^2=26,169.93$, $df=26$, $p<0.001$), as do all five attribute-specific tests, including after Bonferroni correction. The overall finding is not driven solely by flagged listings.
+
+#### Residual Diagnostics
+
+::: {.callout-note collapse="true" title="Supplementary diagnostics: residual summary, fitted values and Q-Q plots"}
+
+```{python}
+#| label: tbl-rq3-residual-diagnostics
+#| tbl-cap: "In-sample residual diagnostics by diamond origin"
+
+# Prepare diagnostic data from the primary model
+diagnostics_rq3 = diamonds[
+    ["type", "log_price", "log_carat", "carat"]
+].copy()
+
+diagnostics_rq3["Fitted"] = (
+    model_rq3_interaction.fittedvalues
+)
+
+diagnostics_rq3["Residual"] = (
+    model_rq3_interaction.resid
+)
+
+# Calculate diagnostic statistics
+diagnostic_summary_rq3 = (
+    diagnostics_rq3.groupby("type").agg(
+        Observations=("Residual", "size"),
+
+        Mean_residual=("Residual", "mean"),
+
+        Residual_SD=("Residual", "std"),
+
+        MAE=(
+            "Residual",
+            lambda x: np.abs(x).mean()
+        ),
+
+        RMSE=(
+            "Residual",
+            lambda x: np.sqrt(np.mean(x ** 2))
+        ),
+
+        Skewness=("Residual", "skew"),
+
+        Excess_kurtosis=(
+            "Residual",
+            lambda x: x.kurt()
+        )
+    )
+    .rename(index={
+        "natural": "Natural",
+        "lab": "Lab-grown"
+    })
+    .reindex(["Natural", "Lab-grown"])
+)
+
+display(diagnostic_summary_rq3.round(4))
+```
+
+```{python}
+#| label: fig-rq3-residuals-fitted
+#| fig-cap: "Residuals versus fitted log prices by diamond origin. Each panel uses a reproducible random sample of 5,000 observations."
+#| fig-width: 14
+#| fig-height: 5
+
+import seaborn as sns
+
+fig, axes = plt.subplots(
+    1, 2,
+    figsize=(14, 5),
+    sharey=True
+)
+
+for ax, origin, label, color in [
+    (axes[0], "natural", "Natural", "#9B8160"),
+    (axes[1], "lab", "Lab-grown", "#5486C5")
+]:
+
+    subset = diagnostics_rq3[
+        diagnostics_rq3["type"] == origin
+    ].sample(
+        n=5000,
+        random_state=42
+    )
+
+    sns.scatterplot(
+        data=subset,
+        x="Fitted",
+        y="Residual",
+        alpha=0.25,
+        s=12,
+        color=color,
+        ax=ax
+    )
+
+    ax.axhline(
+        0,
+        color="black",
+        linestyle="--"
+    )
+
+    ax.set_title(label)
+    ax.set_xlabel("Fitted log price")
+    ax.set_ylabel("Residual")
+
+fig.suptitle(
+    "Residuals versus Fitted Values by Diamond Origin",
+    fontweight="bold"
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: fig-rq3-qq-plots
+#| fig-cap: "Normal Q-Q plots of regression residuals by diamond origin."
+#| fig-width: 13
+#| fig-height: 5
+
+import statsmodels.api as sm
+
+fig, axes = plt.subplots(
+    1, 2,
+    figsize=(13, 5)
+)
+
+for ax, origin, label in [
+    (axes[0], "natural", "Natural"),
+    (axes[1], "lab", "Lab-grown")
+]:
+
+    residuals = diagnostics_rq3.loc[
+        diagnostics_rq3["type"] == origin,
+        "Residual"
+    ]
+
+    sm.qqplot(
+        residuals,
+        line="45",
+        fit=True,
+        ax=ax
+    )
+
+    ax.set_title(label)
+
+fig.suptitle(
+    "Normal Q-Q Plots of Regression Residuals",
+    fontweight="bold"
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+:::
+
+In-sample log-price RMSE is 0.1371 for natural and 0.1305 for lab-grown diamonds. Mean residuals are approximately zero because origin-specific intercepts are included; this does not establish correct specification. @fig-rq3-residuals-fitted shows non-random residual patterns and varying dispersion. @fig-rq3-qq-plots indicates departures from normality, especially in the upper lab-grown tail, consistent with greater skewness and excess kurtosis. HC3 supports inference under appropriate assumptions but does not correct systematic misspecification.
+
+```{python}
+#| label: fig-rq3-residual-carat
+#| fig-cap: "Average regression residuals across origin-specific quantile bins of log carat."
+#| fig-width: 10
+#| fig-height: 5
+
+fig, ax = plt.subplots(figsize=(10, 5))
+
+for origin, label, color in [
+    ("natural", "Natural", "#9B8160"),
+    ("lab", "Lab-grown", "#5486C5")
+]:
+
+    subset = diagnostics_rq3[
+        diagnostics_rq3["type"] == origin
+    ].copy()
+
+    # Construct origin-specific quantile bins
+    subset["Carat bin"] = pd.qcut(
+        subset["log_carat"],
+        q=20,
+        duplicates="drop"
+    )
+
+    binned = subset.groupby(
+        "Carat bin",
+        observed=True
+    ).agg(
+        mean_log_carat=("log_carat", "mean"),
+        mean_residual=("Residual", "mean")
+    )
+
+    ax.plot(
+        binned["mean_log_carat"],
+        binned["mean_residual"],
+        marker="o",
+        color=color,
+        label=label
+    )
+
+ax.axhline(
+    0,
+    color="black",
+    linestyle="--"
+)
+
+ax.set_xlabel("Mean log carat")
+ax.set_ylabel("Mean residual")
+
+ax.set_title(
+    "Average Residuals Across Carat Weights",
+    fontweight="bold"
+)
+
+ax.legend()
+
+plt.tight_layout()
+plt.show()
+```
+
+The patterns in @fig-rq3-residual-carat suggest that constant carat elasticity is restrictive, motivating a flexible weight specification.
+
+#### Functional-Form Sensitivity
+
+A cubic B-spline of log carat with five degrees of freedom replaces the linear log-carat term, allowing non-constant elasticities while preserving the categorical attributes, origin interactions and HC3 inference.
+
+```{python}
+#| label: tbl-rq3-functional-form
+#| tbl-cap: "Comparison of the primary log-linear and flexible cubic spline specifications"
+
+from patsy import bs
+
+# Replace log carat with its cubic spline basis
+flexible_formula_rq3 = (
+    interaction_formula_rq3.replace(
+        "log_carat",
+        "bs(log_carat, df=5, degree=3)"
+    )
+)
+
+# Estimate the flexible specification
+model_rq3_flexible = smf.ols(
+    flexible_formula_rq3,
+    data=diamonds
+).fit(cov_type="HC3")
+
+# Verify model identification and sample consistency
+assert (
+    model_rq3_flexible.model.rank
+    == len(model_rq3_flexible.params)
+)
+
+assert (
+    model_rq3_flexible.nobs
+    == model_rq3_interaction.nobs
+)
+
+# Compare model fit
+functional_form_comparison = pd.DataFrame([
+    {
+        "Model": name,
+        "Observations": int(model.nobs),
+        "Parameters": len(model.params),
+        "R-squared": model.rsquared,
+        "Adjusted R-squared": model.rsquared_adj,
+        "AIC": model.aic,
+        "BIC": model.bic,
+        "RMSE": np.sqrt(
+            np.mean(model.resid ** 2)
+        )
+    }
+
+    for name, model in [
+        (
+            "Original log-linear",
+            model_rq3_interaction
+        ),
+        (
+            "Flexible cubic spline",
+            model_rq3_flexible
+        )
+    ]
+])
+
+display(functional_form_comparison.round(4))
+```
+
+The flexible model retains 119,307 observations and increases the parameter count from 54 to 62. R-squared rises from 0.9801 to 0.9820, RMSE falls from 0.1344 to 0.1281, and AIC and BIC decline. These are improvements in in-sample fit, not independently validated predictive gains.
+
+::: {.callout-note collapse="true" title="Supplementary results: spline Wald tests and sensitive interactions"}
+
+```{python}
+#| label: tbl-rq3-spline-wald
+#| tbl-cap: "HC3 robust Wald tests under the flexible cubic spline specification"
+
+# Identify the flexible interaction coefficients
+flexible_interactions = [
+    term
+    for term in model_rq3_flexible.params.index
+    if term.startswith("natural:")
+]
+
+assert len(flexible_interactions) == 30
+
+# Define interaction groups
+flexible_groups = {
+    "All physical attributes":
+        flexible_interactions,
+
+    "Carat": [
+        term for term in flexible_interactions
+        if term.startswith("natural:bs(")
+    ]
+}
+
+for attribute, prefix in attribute_groups.items():
+
+    if attribute != "Carat":
+
+        flexible_groups[attribute] = [
+            term for term in flexible_interactions
+            if term.startswith(prefix)
+        ]
+
+assert len(flexible_groups["Carat"]) == 5
+
+# Repeat the joint Wald tests
+flexible_wald_rows = []
+
+for attribute, terms in flexible_groups.items():
+
+    test = model_rq3_flexible.wald_test(
+        ", ".join(
+            f"{term} = 0" for term in terms
+        ),
+        use_f=False,
+        scalar=True
+    )
+
+    flexible_wald_rows.append({
+        "Attribute": attribute,
+        "Restrictions": len(terms),
+        "Wald chi-square": float(test.statistic),
+        "p-value": float(test.pvalue)
+    })
+
+flexible_wald = pd.DataFrame(
+    flexible_wald_rows
+)
+
+flexible_wald_display = flexible_wald.copy()
+
+flexible_wald_display["p-value"] = (
+    flexible_wald_display["p-value"]
+    .map(
+        lambda p: "< 0.001"
+        if p < 0.001 else f"{p:.3f}"
+    )
+)
+
+display(flexible_wald_display.round(2))
+```
+
+```{python}
+#| label: tbl-rq3-spline-coefficients
+#| tbl-cap: "Categorical interactions exhibiting sign or significance changes under the flexible specification"
+
+# Exclude the constant carat elasticity interaction
+categorical_interactions = [
+    term for term in interaction_terms
+    if term != "natural:log_carat"
+]
+
+# Compare categorical interaction coefficients
+flexible_coefficient_comparison = pd.DataFrame({
+
+    "Original coefficient":
+        model_rq3_interaction.params.loc[
+            categorical_interactions
+        ],
+
+    "Flexible coefficient":
+        model_rq3_flexible.params.loc[
+            categorical_interactions
+        ],
+
+    "Original p-value":
+        model_rq3_interaction.pvalues.loc[
+            categorical_interactions
+        ],
+
+    "Flexible p-value":
+        model_rq3_flexible.pvalues.loc[
+            categorical_interactions
+        ]
+})
+
+flexible_coefficient_comparison["Same sign"] = (
+    np.sign(
+        flexible_coefficient_comparison[
+            "Original coefficient"
+        ]
+    )
+    == np.sign(
+        flexible_coefficient_comparison[
+            "Flexible coefficient"
+        ]
+    )
+)
+
+flexible_coefficient_comparison[
+    "Same significance"
+] = (
+    (
+        flexible_coefficient_comparison[
+            "Original p-value"
+        ] < 0.05
+    )
+    == (
+        flexible_coefficient_comparison[
+            "Flexible p-value"
+        ] < 0.05
+    )
+)
+
+print(
+    "Categorical interactions retaining their sign:",
+    flexible_coefficient_comparison[
+        "Same sign"
+    ].sum(),
+    "/",
+    len(categorical_interactions)
+)
+
+# Display interactions with a sign or significance change
+sensitive_interactions = (
+    flexible_coefficient_comparison.loc[
+        (
+            ~flexible_coefficient_comparison[
+                "Same sign"
+            ]
+        )
+        |
+        (
+            ~flexible_coefficient_comparison[
+                "Same significance"
+            ]
+        )
+    ].copy()
+)
+
+sensitive_interactions.index = [
+    clean_interaction_label(term)
+    for term in sensitive_interactions.index
+]
+
+sensitive_interactions.index.name = "Interaction"
+
+for column in [
+    "Original p-value",
+    "Flexible p-value"
+]:
+
+    sensitive_interactions[column] = (
+        sensitive_interactions[column]
+        .map(
+            lambda p: "< 0.001"
+            if p < 0.001 else f"{p:.4f}"
+        )
+    )
+
+display(
+    sensitive_interactions.round(4)
+)
+```
+
+:::
+
+The global Wald test remains significant ($\chi^2=36,341.69$, $df=30$, $p<0.001$), as do all five attribute-specific tests. The carat test now covers five spline interaction coefficients rather than a single elasticity difference. Among 25 categorical interactions, 22 retain their signs. VVS1, Cushion and Emerald lose individual significance; VVS1, Emerald and Princess change signs (Princess remains insignificant). The selected Super Ideal, D, FL/IF and Round contrasts retain their interaction directions.
+
+Overall, both sensitivity analyses support heterogeneous pricing structures at the global and attribute-group levels, but not the stability of every individual estimate. The primary model remains useful for its interpretability and consistency with the project's baseline specifications.
+
+### Interpretation and Limitations
+
+The findings complement RQ2: a common conditional origin differential is informative as a baseline, but the pooled interaction results indicate that relative price differences can vary with the physical characteristics of the diamond. Origin-specific pricing benchmarks may therefore be worth investigating, as discussed in the General Discussion. Such benchmarks are not evidence of differences in demand, profitability or optimal assortment.
+
+In addition to the general dataset limitations, several RQ3-specific considerations matter:
+
+- **Common support:** category representation in both groups does not ensure overlap across combinations of attributes. Rare grades, especially lab-grown FL/IF, reduce precision and may require model-based extrapolation.
+- **Omitted characteristics:** certification is not controlled for in RQ3; it is examined separately in RQ4. Supplier, production and other unobserved quality characteristics may also influence estimates.
+- **Specification and robustness:** residual patterns challenge constant elasticity; selected clarity and shape interactions are sensitive to outlier exclusion or spline modeling. Group-level robustness must not be confused with individual stability.
+- **Inference and prediction:** the large sample can detect small differences. HC3 does not resolve dependence or omitted-variable bias, individual comparisons are not multiplicity-adjusted, and fit is assessed in sample only.
+
+The historical single-retailer listings do not identify causal attribute valuations or willingness to pay. The findings should be interpreted as conditional pricing associations within the observed sample.
+
+### Answer to Research Question 3
+
+Physical characteristics explain approximately 97.7% and 98.4% of log listed-price variation within the natural and lab-grown samples, respectively. The global and all five attribute-specific Wald tests establish evidence of cross-origin differences in conditional coefficients, robust to flagged-outlier exclusion and flexible weight modeling. Natural diamonds show higher carat elasticity and larger relative price differences for selected cut and shape contrasts; selected color and clarity contrasts are larger for lab-grown diamonds. Individual estimates remain specification-sensitive. Thus, the observed distinction between origins extends beyond the common origin differential estimated in RQ2, without establishing causal effects or consumer preferences.

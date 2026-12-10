@@ -1,0 +1,18 @@
+# Conclusion
+
+This project examines whether natural diamonds command higher listed prices than lab-grown diamonds after accounting for observable product characteristics. Using 119,307 Brilliant Earth loose-diamond listings collected in November 2020, it combines exploratory analysis, hedonic regression, formal hypothesis testing and sensitivity analyses to assess the origin differential and the structure of diamond pricing.
+
+## Summary of Main Findings
+
+- **RQ1 — Physical characteristics:** carat, cut, color, clarity and shape jointly explain 80.7% of the in-sample variation in log listed prices. The estimated carat elasticity is approximately 1.42.
+- **RQ2 — Natural-origin premium:** adding origin increases the R-squared to 97.6%. The baseline additive model estimates a conditional natural-origin premium of **161.4% (95% HC3 confidence interval: 160.8%–162.0%)**. This corresponds to a conditional geometric mean price ratio of approximately 2.61. The estimate is stable under flagged-outlier exclusion and flexible log-carat modeling, but sensitive to the linear-carat specification.
+- **RQ3 — Attribute pricing heterogeneity:** joint tests identify significant cross-origin differences for all five physical attribute groups. This group-level evidence persists under the retained sensitivity analyses, although individual contrasts are not uniformly robust. The premium estimated in RQ2 should therefore not be interpreted as a universal markup.
+- **RQ4 — Certification:** the primary IGI–HRD model estimates a 10.65% lower conditional HRD-to-IGI price ratio for lab-grown than for natural diamonds. The interaction is negative in all six retained specifications but statistically significant in only four, warranting caution.
+
+The separate analysis of 692 Cartier jewellery listings provides supplementary descriptive context for luxury pricing, not independent evidence of a natural-diamond or brand premium.
+
+## Research Contribution and Implications
+
+The findings support the use of origin-specific, quality-adjusted pricing benchmarks rather than a single markup across products. They also highlight the importance of certification comparability and model specification. As discussed above, the historical single-retailer data, limited overlap, omitted pricing determinants and absence of transaction prices restrict generalizability and causal interpretation. Contemporary multi-retailer data, transaction records and direct measures of consumer preferences would help distinguish economic from symbolic explanations.
+
+Overall, the evidence establishes a substantial conditional natural-origin price differential within the observed catalogue. It does not establish how much of that differential is attributable to exclusivity, scarcity or consumer willingness to pay.

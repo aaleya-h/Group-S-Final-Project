@@ -1,0 +1,29 @@
+## Model assumptions
+
+OLS relies on several assumptions. We assess them on the Question 2 model, which includes all main variables:
+
+- **Linearity:** a first specification with carat in levels produced strongly curved residuals and implausible predictions for large stones (fitted prices above USD 1 billion). Using the log of carat (a log-log model) removed this pattern, so all main models use log_carat.
+- **Independence:** each listing is a distinct diamond, so observations are plausibly independent. However, all prices are set by a single retailer following the same pricing policy, so errors may be correlated in ways the model does not capture.
+- **No perfect multicollinearity:** each categorical variable has a reference category, so the model is identifiable.
+- **Constant variance of errors (homoskedasticity)** and **normality of errors:** checked in @fig-model-diagnostics.
+
+```{python}
+#| label: fig-model-diagnostics
+#| fig-cap: "Residual diagnostics for the RQ2 model (5,000 randomly sampled listings)"
+#| fig-width: 11
+#| fig-height: 4
+rng = np.random.default_rng(42)
+selected = rng.choice(len(model_rq2.resid), size=min(5000, len(model_rq2.resid)), replace=False)
+residuals = np.asarray(model_rq2.resid)[selected]
+fitted = np.asarray(model_rq2.fittedvalues)[selected]
+fig, axes = plt.subplots(1, 2, figsize=(11,4))
+axes[0].scatter(fitted, residuals, s=9, alpha=.23)
+axes[0].axhline(0, linestyle='--', color='red')
+axes[0].set(title='Residuals vs fitted', xlabel='Fitted log price', ylabel='Residual')
+stats.probplot(residuals, dist='norm', plot=axes[1])
+axes[1].set_title('Q-Q plot of residuals')
+plt.tight_layout()
+plt.show()
+```
+@fig-model-diagnostics shows that residuals are centred around zero across the range of fitted values, with only a slight curvature for the cheapest diamonds. Their spread is not perfectly constant, which supports the use of HC3 robust standard errors. The Q-Q plot follows the normal line closely except in the upper tail, where a small number of diamonds are listed above what the model predicts. Approximate normality of residuals is not a requirement for unbiased OLS coefficients, but this departure in the tails is a reason to check that the results are not driven by a few very expensive stones. Even with robust standard errors, omitted variables and possible misspecification limit any causal interpretation.
+

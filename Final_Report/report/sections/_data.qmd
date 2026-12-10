@@ -1,0 +1,183 @@
+# Data
+
+## Sources
+
+The study uses two datasets:
+
+1. **Brilliant Earth diamonds** — 119,307 natural and lab-grown loose diamonds listed on brilliantearth.com, scraped with DiamondScraper on 29 November 2020. Data source: [OpenML – Brilliant Diamonds](https://www.openml.org/d/43355), accessed October 2026 (dataset ID 43355).
+2. **Cartier jewellery catalogue** — 692 jewellery products listed on Cartier's official website in April 2020. Data source: [Kaggle – Cartier Jewelry Catalog](https://www.kaggle.com/datasets/marcelopesse/cartier-jewelry-catalog/data), accessed October 2026.
+
+
+## Description
+
+### Brilliant Earth Diamond Dataset
+
+The primary dataset comprises 119,307 individual loose diamond listings, including 70,313 natural diamonds (58.93%) and 48,994 lab-grown diamonds (41.07%).
+
+Each observation corresponds to an individual diamond listed by Brilliant Earth on 29 November 2020. The dataset is therefore cross-sectional and captures the retailer's available inventory and listed-price structure at a specific point in time.
+
+The main variables used in the empirical analysis are summarized below.
+
+| Variable | Description | Variable type |
+|---|---|---|
+| `price` | Listed diamond price in USD | Continuous |
+| `carat` | Diamond weight in carats | Continuous |
+| `cut` | Diamond cut grade | Ordinal categorical |
+| `color` | Diamond color grade | Ordinal categorical |
+| `clarity` | Diamond clarity grade | Ordinal categorical |
+| `shape` | Diamond shape, comprising ten categories | Nominal categorical |
+| `type` | Natural or lab-grown origin | Binary categorical |
+| `report` | Certification laboratory (GIA, IGI, GCAL, HRD) | Nominal categorical |
+
+The standardized attributes support conditional listed-price comparisons. Transactions, consumer decisions, production costs and retailer pricing strategies are not observed.
+
+### Cartier Jewellery Dataset
+
+The supplementary dataset comprises 692 finished jewellery products listed on Cartier's official website in April 2020.
+
+The original variables include product reference, category, title, listed price, material tags, and free-text product descriptions.
+
+Additional variables are constructed through text normalization and regular expressions to identify jewellery collections, materials, and mentions of diamonds in product descriptions.
+
+The Cartier catalogue lacks the standardized individual diamond attributes needed for comparable hedonic regressions.
+
+| Dimension | Brilliant Earth | Cartier |
+|---|---|---|
+| Observations | 119,307 | 692 |
+| Collection date | November 2020 | April 2020 |
+| Unit of observation | Individual loose diamond | Finished jewellery product |
+| Price measure | Listed retail price in USD | Listed retail price in USD |
+| Physical characteristics | Standardized diamond attributes | Partially extracted from text |
+| Diamond origin | Observed | Not systematically identified |
+| Analytical approach | EDA and statistical modeling | Supplementary descriptive analysis |
+| Role in the project | Primary empirical analysis | Complementary luxury-market context |
+
+Given these differences, the datasets are analyzed separately rather than merged.
+
+## Loading Data
+
+Both data files are supplied in the project folder. The group diamond data is loaded from its **shared cleaned CSV** rather than the raw ARFF file.
+
+```{python}
+#| label: data-dimensions
+print("Brilliant Earth:", diamonds.shape)
+print("Cartier:", cartier.shape)
+display(diamonds[["price", "carat", "cut", "color", "clarity", "shape", "type", "report"]].head(3))
+```
+
+## Wrangling
+
+### General Transformations
+**Diamonds.** The raw file is in ARFF format, with 89 lines of metadata before the data, and was read with custom parameters. The following steps were applied:
+
+- The FL grade (202 diamonds) was merged with IF into a single top category, `FL_IF`, because FL alone is too small for reliable estimates.
+- Quality grades retain their ordinal interpretation in the descriptive analysis and are treated as categorical predictors in the regression models. Reference categories are specified according to each research question and model specification.
+- New variables were created: `log_price`, `log_carat`, `price_per_carat`, `carat_band` (five weight bands) and `natural` (1 = natural).
+
+**Cartier.** Collection names, material categories, and textual diamond mentions were extracted from product titles, tags, and descriptions using text normalization and regular expressions. The variable `has_diamond_mention` identifies whether a product description contains the word "diamond" or "diamonds". It does not independently verify the presence, absence, origin, or characteristics of diamonds in the jewellery product.
+
+```{python}
+#| label: cartier-features
+import re
+import unicodedata
+
+def normalize_text(text):
+    text = str(text).lower()
+    text = text.replace("’", "'").replace("‘", "'")
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text)
+        if not unicodedata.combining(c)
+    )
+
+collections = [
+    "Juste un Clou", "Panthère", "Étincelle", "Trinity", "LOVE",
+    "Clash", "Cactus", "Amulette", "1895", "C de Cartier",
+    "Cartier d'Amour", "Diamants Légers", "Agrafe", "Ballerine",
+    "Reflection de Cartier", "Les Oiseaux Libérés",
+    "Caresse d'Orchidées", "Ecrou de Cartier", "Santos de Cartier",
+    "Pluie de Cartier", "Essential Lines", "Cartier Destinée",
+    "Faune et Flore de Cartier", "Coup d'Éclat de Cartier",
+    "Logo de Cartier",
+]
+
+def extract_collection(title):
+    normalized_title = normalize_text(title)
+    for collection in collections:
+        if normalize_text(collection) in normalized_title:
+            return collection
+    return "Other"
+
+def extract_material(tags):
+    tags = str(tags).lower()
+    if "white gold" in tags:
+        return "White gold"
+    elif "yellow gold" in tags:
+        return "Yellow gold"
+    elif "pink gold" in tags or "rose gold" in tags:
+        return "Rose gold"
+    elif "platinum" in tags:
+        return "Platinum"
+    return "Other"
+
+cartier["collection"] = cartier["title"].apply(extract_collection)
+cartier["material"] = cartier["tags"].apply(extract_material)
+cartier["has_diamond_mention"] = cartier["description"].str.contains(
+    r"\bdiamonds?\b", case=False, na=False, regex=True
+)
+
+cartier[["collection", "material", "has_diamond_mention"]].describe()
+```
+
+### Spotting Mistakes and Missing Data
+
+The shared diamond dataset has no missing values in the core explanatory variables. There are no impossible non-positive carat weights or prices.
+
+```{python}
+#| label: data-quality
+print("Missing values in model variables:")
+print(diamonds[["price", "carat", "cut", "color", "clarity", "shape", "report", "type"]].isna().sum())
+print("Duplicate diamond IDs:", diamonds["id"].duplicated().sum())
+print("Non-positive diamond prices:", int((diamonds["price"] <= 0).sum()))
+print("Non-positive diamond carats:", int((diamonds["carat"] <= 0).sum()))
+print("Unclassified Cartier collections:", int((cartier["collection"] == "Other").sum()))
+```
+
+The certification laboratories are distributed unevenly: in this snapshot, GIA appears only for natural diamonds and GCAL only for lab-grown diamonds; only IGI and HRD appear in both origin groups. This prevents a straightforward across-origin comparison of all four laboratories.
+
+### Listing Anomalies and Outliers
+
+```{python}
+#| label: outlier-summary
+print("Number of price observations flagged:", int(diamonds["outlier"].sum()))
+print("Percentage flagged: {:.2f}%".format(100 * diamonds["outlier"].mean()))
+print("Maximum listed price: ${:,.0f}".format(diamonds["price"].max()))
+```
+
+The IQR-based flag on `log_price` in the shared dataset identifies 887 high-price observations. They are retained rather than automatically removed. Flags do not by themselves prove an observation is erroneous; some may be exceptionally large or high-quality stones.
+
+
+## General Dataset Limitations
+
+### Temporal and Market Representativeness
+
+Both datasets are historical snapshots from 2020. Changes in technology, supply, demand and pricing may limit their relevance to contemporary markets, especially the lab-grown segment. Brilliant Earth represents one retailer, not a random sample of the global market; its inventory reflects sourcing and positioning decisions. A large sample can improve statistical precision but does not guarantee representativeness.
+
+### Listed Prices and Consumer Behavior
+
+Both datasets contain advertised prices, not transaction prices, and provide no information on sales, discounts, purchasing decisions or consumer characteristics. Estimated premiums describe listed-price differences rather than demand, willingness to pay or the psychological value of origin, rarity, certification or branding.
+
+### Observational Data and Omitted Variables
+
+Product characteristics are not randomly assigned. Unobserved production costs, suppliers, inventory selection, grading practices and pricing strategies may influence both attributes and prices. Statistical controls cannot eliminate all omitted-variable bias; coefficients are conditional associations, not causal effects.
+
+### Product Comparability and Certification Imbalance
+
+The origin groups differ in their observed physical attributes and laboratory composition. Only IGI and HRD occur in both origin groups. The empirical sections assess the resulting comparability, common-support and specification concerns.
+
+### Limitations of the Cartier Dataset
+
+Finished jewellery prices reflect metals, gemstones, craftsmanship, collection positioning, design and branding, whose separate contributions cannot be identified here. Text-derived variables depend on description completeness and wording: neither a mention nor its absence independently verifies diamond presence or absence. Cartier is therefore analyzed descriptively, without estimating causal diamond or brand premiums.
+
+### Implications for the Analytical Approach
+
+These limitations motivate statistical controls, diagnostics and sensitivity analyses, with the two datasets treated separately. Conclusions remain conditional on the observed historical listings and model specifications.

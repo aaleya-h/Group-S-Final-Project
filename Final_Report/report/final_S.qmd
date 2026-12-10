@@ -1,0 +1,133 @@
+---
+title: "The Price of Exclusivity: Understanding the Premium for Natural Diamonds Compared to Lab-Grown Diamonds"
+author:
+  - "Ben Jemaa, Mohamed Amine"
+  - "Hoffstetter, Aaleya"
+  - "Lopez Garate, Samantha"
+  - "Napoletano, Patrick"
+institute: "University of Lausanne"
+date: "December 21, 2026"
+title-block-banner: "#0095C8"
+toc-location: right
+bibliography: references.bib
+link-citations: true
+format:
+  html:
+    grid:
+      margin-width: 570px
+    toc: true
+    number-sections: true
+
+    html-math-method: katex
+    code-fold: true
+    code-tools: true
+    code-overflow: wrap
+    embed-resources: true
+    theme: cosmo
+    css: report.css
+    echo: true
+execute:
+  warning: false
+  message: false
+jupyter: python3
+abstract: |
+  This study investigates the listed-price premium associated with natural rather than
+  lab-grown diamonds after controlling for observable product characteristics. Using
+  119,307 loose-diamond listings from Brilliant Earth collected in November 2020, we
+  combine exploratory data analysis, hedonic log-price regressions with HC3 robust
+  standard errors, interaction models, Wald tests and sensitivity analyses. Physical
+  characteristics explain 80.7% of the in-sample variation in log listed prices;
+  including origin increases this figure to 97.6%. The baseline additive model estimates
+  a conditional natural-origin premium of 161.4% (95% confidence interval:
+  160.8%–162.0%). This estimate is stable under flagged-outlier exclusion and flexible
+  log-carat modeling but sensitive to a linear-carat specification. Joint tests reveal
+  significant cross-origin differences for all five physical attribute groups,
+  suggesting that a uniform premium is insufficient to describe the observed pricing
+  structure. The primary certification model estimates a 10.65% lower conditional
+  HRD-to-IGI price ratio for lab-grown than natural diamonds, with significance
+  sensitive to model specification. A separate descriptive analysis of 692 Cartier
+  jewellery listings provides supplementary luxury-market context. These findings
+  motivate origin-specific, quality-adjusted pricing benchmarks. However, historical
+  single-retailer listed-price data cannot identify the causal value of exclusivity or
+  consumer willingness to pay.
+---
+
+```{python}
+#| label: setup
+#| echo: false
+#| output: false
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+from scipy import stats
+from pathlib import Path
+from IPython.display import display
+
+# Find the project root whether rendered from the report folder or the repository root.
+working_dir = Path.cwd().resolve()
+ROOT = next(
+    (p for p in [working_dir, *working_dir.parents]
+     if (p / "data" / "processed" / "diamonds_clean.csv").is_file()),
+    None
+)
+if ROOT is None:
+    raise FileNotFoundError("Could not find data/processed/diamonds_clean.csv in the project.")
+
+# Use the src/ folder prescribed by the official course template.
+import sys
+sys.path.insert(0, str(ROOT / "src"))
+from project_setup import configure_environment
+configure_environment(project_root=ROOT)
+
+diamonds = pd.read_csv(ROOT / "data" / "processed" / "diamonds_clean.csv")
+cartier = pd.read_csv(ROOT / "data" / "raw" / "cartier_catalog.csv")
+
+# Validate the shared, cleaned data before fitting any models.
+required = {"price", "carat", "log_price", "log_carat", "cut", "color",
+            "clarity", "shape", "type", "report", "outlier"}
+missing = required - set(diamonds.columns)
+if missing:
+    raise ValueError(f"Missing columns: {sorted(missing)}")
+assert diamonds["price"].gt(0).all() and diamonds["carat"].gt(0).all()
+assert np.allclose(diamonds["log_price"], np.log(diamonds["price"]))
+assert np.allclose(diamonds["log_carat"], np.log(diamonds["carat"]))
+assert not diamonds["clarity"].isin(["FL", "IF"]).any()
+```
+
+{{< include sections/_introduction.qmd >}}
+{{< include sections/_data.qmd >}}
+{{< include sections/_eda.qmd >}}
+{{< include sections/_analysis.qmd >}}
+{{< include sections/_discussion.qmd >}}
+{{< include sections/_conclusion.qmd >}}
+
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
+
+# Appendices {.unnumbered}
+
+## Appendix A: Additional Exploratory Plots {.unnumbered}
+
+The following supplementary visualizations provide additional descriptive comparisons of diamond characteristics across natural and lab-grown origin groups. These comparisons are unadjusted and should be interpreted in light of differences in sample composition.
+
+![Comparison of clarity grades across natural and lab-grown diamonds.](images/figures/05_clarity_comparison.png){#fig-app-clarity width="95%"}
+
+![Comparison of diamond shapes across natural and lab-grown diamonds.](images/figures/05_shape_comparison.png){#fig-app-shape width="95%"}
+
+![Comparison of certification laboratories across natural and lab-grown diamonds.](images/figures/05_report_comparison.png){#fig-app-report width="95%"}
+
+## Appendix B: Reproducible Code {.unnumbered}
+
+The Python code used for data preparation, analysis and diagnostics is available in the collapsible code blocks in Sections 2–4 and Appendix D. The report setup and all analytical source files are retained in the accompanying project folder. The original course notebooks remain available separately.
+
+## Appendix C: Supplementary Tables {.unnumbered}
+
+Supplementary EDA tables are available as CSV files in the accompanying `report/tables/` folder, including descriptive statistics, grade and origin counts, composition percentages, and outlier diagnostics.
+
+For the statistical models, supplementary tables, figures and diagnostic results are retained within @sec-rq3 and @sec-rq4 in expandable panels. Open the panels to inspect these results and their associated code. This arrangement preserves the sequence of calculations and avoids duplicating results in the appendices.
+
+{{< include sections/_cartier.qmd >}}

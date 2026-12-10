@@ -1,0 +1,65 @@
+# Introduction
+
+## Background and Motivation
+
+Luxury products derive value from their physical characteristics as well as symbolic meanings such as exclusivity, prestige and emotional appeal. Diamonds are a particularly relevant setting for examining luxury pricing because observable quality is standardized through the four Cs: carat, cut, color and clarity.
+
+Natural and lab-grown diamonds share essentially the same chemical and physical properties, yet their listed prices may differ substantially. Production costs, supply conditions, market segmentation, perceived rarity and symbolic value may all contribute to these differences. This raises the central question of how much variation in diamond prices is associated with physical characteristics and what additional price difference is associated with natural origin.
+
+Understanding these relationships is relevant to luxury marketing, product positioning and pricing strategy. The project uses exploratory data analysis, statistical visualization, hedonic regression and sensitivity analysis to investigate these relationships. Because the available data contain advertised prices rather than completed transactions, the analysis does not directly measure willingness to pay or the causal value of exclusivity.
+
+## Related Work
+
+### Luxury Value and Exclusivity
+
+@wiedmann2009value distinguish financial, functional, individual and social dimensions of perceived luxury value. Their framework motivates examining whether natural origin is associated with listed prices beyond observable physical characteristics. Perceived rarity, authenticity and exclusivity offer possible explanations, alongside production costs and supply conditions. The available data do not identify these mechanisms separately.
+
+### Hedonic Pricing and Diamond Certification
+
+@lee2014shine use hedonic models of online diamond prices to identify certification-related premiums and discounts after controlling for observable attributes. Their work supports the physical-attribute baseline in RQ1 and the certification analysis in RQ4.
+
+@scott2010pricing document price discontinuities around conventional weight thresholds, notably one-half and one carat. Their findings motivate checking the functional form of the weight–price relationship rather than assuming a constant absolute price increment per carat. The flexible specifications in this project assess sensitivity to weight modeling; they do not directly test discontinuities at those thresholds.
+
+### Natural and Lab-Grown Diamond Pricing
+
+@huang2026comparative examine online retail data for natural and lab-grown diamonds, identifying carat weight, color and clarity as important price determinants and documenting differences in per-carat prices. Their findings provide direct context for RQ2's adjusted origin differential and RQ3's comparison of attribute pricing across origins.
+
+### Research Positioning and Contribution
+
+This project connects these perspectives by examining physical characteristics, origin, origin-specific attribute pricing and certification in a common historical retailer dataset. Formal interaction tests and sensitivity analyses complement descriptive comparisons. The separate Cartier case study adds context on finished jewellery within a branded luxury catalogue without attempting to isolate a brand premium.
+
+## Project Objectives
+
+The primary analysis uses 119,307 Brilliant Earth loose-diamond listings collected in November 2020. Its objectives are to describe sample composition and price distributions, assess the explanatory contribution of physical characteristics, estimate the adjusted natural-origin price differential, investigate heterogeneous attribute pricing, and examine whether certification-related associations differ by origin. Diagnostics and sensitivity analyses assess the reliability of the results.
+
+A supplementary descriptive analysis of 692 Cartier jewellery listings collected in April 2020 provides context for luxury catalogue pricing. The two datasets are analyzed separately because they represent fundamentally different products.
+
+## Research Questions
+
+### RQ1 — The Role of Physical Characteristics
+
+**How much of the variation in diamond prices is explained by physical characteristics (the 4Cs and shape)?**
+
+This question establishes the baseline explanatory contribution of observable attributes to variation in log listed prices.
+
+### RQ2 — The Natural Diamond Price Premium
+
+**What is the price premium for natural diamonds after controlling for physical characteristics?**
+
+The premium is a model-based conditional listed-price differential, not a causal or consumer willingness-to-pay estimate.
+
+### RQ3 — Heterogeneity in Physical Attribute Pricing
+
+**To what extent are the prices of natural and lab-grown diamonds explained by their physical attributes, and how differently does each market value these attributes?**
+
+This question examines whether the price associations of carat, cut, color, clarity and shape differ across origins.
+
+### RQ4 — Certification Laboratory and Diamond Pricing
+
+**How does the association between diamond certification laboratory and price differ between natural and lab-grown diamonds?**
+
+This question investigates certification-by-origin differences after accounting for observable physical characteristics.
+
+## Research Scope and Contribution
+
+The four questions progress from a physical-attribute baseline to an adjusted origin differential, heterogeneous attribute pricing and certification-related associations. Following feedback on the initial project proposal, RQ3 extends beyond carat-dependent differences to cover all measured physical attributes. The analysis is confined to the historical listed-price sample; the Cartier case study remains supplementary and descriptive.

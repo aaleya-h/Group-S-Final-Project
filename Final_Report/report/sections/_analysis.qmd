@@ -1,0 +1,39 @@
+# Analysis
+
+## General Analytical Framework
+
+The analysis uses hedonic ordinary least squares (OLS) regressions to examine how observable physical characteristics, origin and certification laboratory relate to listed diamond prices [@lee2014shine]. The objective is to explain pricing associations rather than maximize predictive accuracy.
+
+### Model Specification and Variable Transformations
+
+All primary models use the natural logarithm of listed price (`log_price`) to accommodate its strongly right-skewed distribution. Carat weight enters in logarithmic form (`log_carat`); its coefficient is an elasticity, describing the approximate percentage change in conditional geometric mean listed price associated with a 1% change in weight, holding other included characteristics constant.
+
+For categorical predictors, the transformation
+
+$$
+100 \times \left(e^{\beta} - 1\right)
+$$
+
+expresses a log-price contrast as a percentage difference in conditional geometric mean listed prices, not arithmetic mean prices. In interaction models, the relevant coefficient combinations and contrasts depend on the reference groups.
+
+### Categorical Variables and Reference Categories
+
+Cut, color, clarity and shape are modeled categorically. RQ1 and RQ2 use Fair, J, SI2 and Asscher as reference levels. RQ3 uses Very Good instead of Fair, retaining the other reference levels across both origins. RQ4 uses default treatment coding for physical attributes and explicitly defines its origin and laboratory references. Changing reference levels affects coefficient interpretation, but not fitted values or model fit in otherwise equivalent, fully identified specifications.
+
+### Statistical Inference and Robustness
+
+The main regressions use HC3 heteroskedasticity-robust standard errors. Model assessment combines in-sample fit, confidence intervals, hypothesis tests, residual and identification diagnostics, and question-specific sensitivity analyses. Alternative weight specifications, outlier exclusions and restricted samples are used where relevant. HC3 does not resolve omitted-variable bias, selection, misspecification or dependence between observations.
+
+### Interpretation and Analytical Scope
+
+RQ1 establishes a physical-attributes baseline. RQ2 adds origin while imposing common physical-attribute coefficients; its premium is therefore a model-based common differential rather than a universal markup. RQ3 relaxes this assumption through origin-specific slopes and categorical contrasts. RQ4 builds on this heterogeneity and focuses its formal cross-origin certification comparison on IGI and HRD. The samples and specifications differ where required by the research question, so their R-squared values are not generally comparable as nested models; RQ1 and RQ2 are the explicit same-sample nested comparison.
+
+All findings describe conditional associations in the historical listed-price data, not causal effects or consumer willingness to pay. The separate descriptive Cartier case study appears in Appendix D.
+
+{{< include sections/_rq1.qmd >}}
+
+{{< include sections/_rq2.qmd >}}
+
+{{< include sections/_rq3.qmd >}}
+
+{{< include sections/_rq4.qmd >}}

@@ -1,0 +1,1971 @@
+## Question 4: Certification Laboratory and Diamond Pricing {#sec-rq4}
+
+### Research Objective
+
+How does the association between diamond certification laboratory and price differ between natural and lab-grown diamonds?
+
+Building on RQ3, this question investigates certification laboratory as an additional dimension of conditional listed-price heterogeneity. Laboratory identity is an observed characteristic, not a direct measure of grading accuracy, reputation, or consumer trust.
+
+### Methodology and Model Specification
+
+The shared Brilliant Earth dataset contains 119,307 listings (70,313 natural and 48,994 lab-grown). RQ4 retains the harmonized attributes, log transformations, carat bands and outlier flags, without modifying the shared dataset. Flagged observations are initially retained.
+
+GIA occurs only among natural diamonds and GCAL only among lab-grown diamonds in these data; this is not a statement about the laboratories' general services. The two common laboratories, IGI and HRD, define the primary sample of 44,743 observations (1,531 natural and 43,212 lab-grown), including just 235 natural HRD listings. Origin-specific exploratory regressions instead use the full respective origin samples.
+
+The separate hedonic OLS models explain log listed price using log carat, categorical cut, color, clarity, shape and certification laboratory. Physical attributes use default treatment coding, as in the original RQ4 analysis. The certification reference categories are:
+
+| Regression sample | Reference laboratory | Certification contrasts |
+|---|---|---|
+| Natural diamonds | GIA | IGI vs GIA; HRD vs GIA |
+| Lab-grown diamonds | IGI | GCAL vs IGI; HRD vs IGI |
+
+For the primary IGI–HRD comparison, the pooled model allows both certification and physical attribute coefficients to vary by origin:
+
+$$
+\ln(P_i)=\alpha+\delta D_i+\lambda H_i+\gamma D_iH_i+\mathbf{Z}_i^\top\boldsymbol{\beta}+D_i\mathbf{Z}_i^\top\boldsymbol{\eta}+\varepsilon_i
+$$
+
+Here, $D_i=1$ for lab-grown diamonds and $0$ for natural diamonds; $H_i=1$ for HRD and $0$ for IGI. The vector $\mathbf{Z}_i$ contains log carat and categorical physical attributes. Natural diamonds and IGI are the reference groups. This specification follows RQ3's evidence of heterogeneous physical attribute coefficients.
+
+The primary two-sided test is $H_0:\gamma=0$ against $H_1:\gamma\neq 0$. All regression specifications use HC3 robust standard errors and 95% confidence intervals; the significance threshold is 5%. The within-origin HRD-versus-IGI log-price contrasts are $\lambda$ (natural) and $\lambda+\gamma$ (lab-grown). Their exponentiated values are conditional geometric mean price ratios. Therefore,
+
+$$
+\frac{R_{\mathrm{lab}}}{R_{\mathrm{natural}}}=\frac{e^{\lambda+\gamma}}{e^{\lambda}}=e^{\gamma},\qquad
+\text{Relative difference (\%)}=100(e^{\gamma}-1).
+$$
+
+This interaction is a relative difference between two price ratios, not a percentage-point difference between premiums or a natural-versus-lab-grown price premium.
+
+### Main Results and Visualizations
+
+#### Sample Composition and Common Support
+
+The laboratory distribution determines the scope of the primary comparison.
+
+```{python}
+#| label: tbl-rq4-certification-distribution
+#| tbl-cap: "Distribution of certification laboratories by diamond origin"
+
+import pandas as pd
+import numpy as np
+import statsmodels.formula.api as smf
+
+# Preserve the shared cleaned dataset
+rq4 = diamonds.copy()
+
+# Verify data consistency
+required_rq4 = [
+    "price", "log_price", "carat",
+    "log_carat", "carat_band", "cut",
+    "color", "clarity", "shape",
+    "report", "type", "outlier"
+]
+
+assert set(required_rq4).issubset(rq4.columns)
+assert len(rq4) == 119307
+assert not rq4[required_rq4].isna().any().any()
+
+assert np.allclose(
+    rq4["log_price"],
+    np.log(rq4["price"])
+)
+
+assert np.allclose(
+    rq4["log_carat"],
+    np.log(rq4["carat"])
+)
+
+# Retain the original notebook's categorical coding
+categorical_rq4 = [
+    "cut", "color", "clarity",
+    "shape", "report", "type",
+    "carat_band"
+]
+
+for column in categorical_rq4:
+    rq4[column] = rq4[column].astype(str)
+
+# Identify common certification laboratories
+certification_counts_rq4 = pd.crosstab(
+    rq4["type"],
+    rq4["report"]
+)
+
+common_labs = certification_counts_rq4.columns[
+    (certification_counts_rq4 > 0).all(axis=0)
+].tolist()
+
+assert set(common_labs) == {"IGI", "HRD"}
+
+# Construct the regression samples
+rq4_common = rq4[
+    rq4["report"].isin(common_labs)
+].copy()
+
+rq4_natural = rq4[
+    rq4["type"] == "natural"
+].copy()
+
+rq4_lab = rq4[
+    rq4["type"] == "lab"
+].copy()
+
+assert len(rq4_common) == 44743
+assert len(rq4_natural) == 70313
+assert len(rq4_lab) == 48994
+
+# Present the certification distribution
+certification_display_rq4 = (
+    certification_counts_rq4
+    .reindex(
+        index=["natural", "lab"],
+        columns=["GIA", "IGI", "HRD", "GCAL"],
+        fill_value=0
+    )
+    .rename(index={
+        "natural": "Natural",
+        "lab": "Lab-grown"
+    })
+)
+
+certification_display_rq4["Total"] = (
+    certification_display_rq4.sum(axis=1)
+)
+
+certification_display_rq4.loc["Total"] = (
+    certification_display_rq4.sum(axis=0)
+)
+
+display(certification_display_rq4)
+```
+
+GIA accounts for 97.8% of natural listings, while IGI accounts for 86.3% of lab-grown listings. Only IGI and HRD permit a cross-origin comparison in this sample.
+
+::: {.callout-note collapse="true" title="Supplementary descriptive results: prices and physical characteristics"}
+
+Unadjusted median prices and carat weights help explain why certification groups cannot be compared directly.
+
+```{python}
+#| label: tbl-rq4-descriptive-statistics
+#| tbl-cap: "Descriptive statistics by diamond origin and certification laboratory"
+
+certification_summary_rq4 = (
+    rq4.groupby(
+        ["type", "report"],
+        observed=True
+    )
+    .agg(
+        Observations=("price", "size"),
+        Median_price_USD=("price", "median"),
+        Mean_price_USD=("price", "mean"),
+        Median_carat=("carat", "median")
+    )
+    .reset_index()
+)
+
+certification_summary_rq4["type"] = (
+    certification_summary_rq4["type"]
+    .map({
+        "natural": "Natural",
+        "lab": "Lab-grown"
+    })
+)
+
+certification_summary_rq4 = (
+    certification_summary_rq4
+    .rename(columns={
+        "type": "Origin",
+        "report": "Laboratory",
+        "Median_price_USD": "Median price (USD)",
+        "Mean_price_USD": "Mean price (USD)",
+        "Median_carat": "Median carat"
+    })
+    .sort_values(
+        ["Origin", "Median price (USD)"],
+        ascending=[False, False]
+    )
+    .reset_index(drop=True)
+)
+
+display(certification_summary_rq4.round(2))
+```
+
+Natural IGI and HRD listings have median prices of USD 4,200 and USD 4,180, versus USD 1,540 for GIA; their median weights are also larger (1.10 and 1.04 versus 0.50 carats). Among lab-grown listings, median prices are USD 2,420 (GCAL), USD 2,010 (HRD) and USD 1,860 (IGI).
+
+```{python}
+#| label: tbl-rq4-quality-composition
+#| tbl-cap: "Selected physical characteristics by certification laboratory, expressed as percentages within each origin-laboratory group"
+
+composition_rows_rq4 = []
+
+for (origin, laboratory), subset in rq4.groupby(
+    ["type", "report"],
+    observed=True
+):
+
+    composition_rows_rq4.append({
+        "Origin": (
+            "Natural"
+            if origin == "natural"
+            else "Lab-grown"
+        ),
+
+        "Laboratory": laboratory,
+
+        "Super Ideal cut (%)":
+            100 * subset["cut"].eq(
+                "Super Ideal"
+            ).mean(),
+
+        "D color (%)":
+            100 * subset["color"].eq("D").mean(),
+
+        "SI2 clarity (%)":
+            100 * subset["clarity"].eq("SI2").mean(),
+
+        "Round shape (%)":
+            100 * subset["shape"].eq("Round").mean()
+    })
+
+composition_rq4 = pd.DataFrame(
+    composition_rows_rq4
+)
+
+display(composition_rq4.round(1))
+```
+
+Quality composition differs substantially: 83.3% of natural IGI listings have SI2 clarity, versus 11.2% for GIA. Among lab-grown listings, 98.7% of HRD diamonds are round, versus 56.6% of IGI diamonds. No lab-grown HRD listing has D, E or F color.
+
+:::
+
+Common support is assessed within each origin using carat band and shape, then their joint combinations with cut, color and clarity. Shared combinations must contain at least five observations per laboratory.
+
+```{python}
+#| label: tbl-rq4-common-support
+#| tbl-cap: "Joint common support between IGI and HRD using a minimum of five observations per laboratory"
+
+support_rows_rq4 = []
+
+for origin in ["natural", "lab"]:
+
+    subset = rq4_common[
+        rq4_common["type"] == origin
+    ].copy()
+
+    for variables, definition in [
+        (
+            ["carat_band", "shape"],
+            "Carat band and shape"
+        ),
+        (
+            [
+                "carat_band", "shape",
+                "cut", "color", "clarity"
+            ],
+            "Carat band and all quality attributes"
+        )
+    ]:
+
+        counts = pd.crosstab(
+            [subset[column] for column in variables],
+            subset["report"]
+        )
+
+        counts = counts.loc[
+            counts.sum(axis=1) > 0
+        ]
+
+        counts = counts.reindex(
+            columns=["HRD", "IGI"],
+            fill_value=0
+        )
+
+        shared = (
+            (counts["HRD"] >= 5)
+            & (counts["IGI"] >= 5)
+        )
+
+        support_rows_rq4.append({
+            "Origin": (
+                "Natural"
+                if origin == "natural"
+                else "Lab-grown"
+            ),
+
+            "Overlap definition": definition,
+
+            "Observed combinations": len(counts),
+
+            "Shared combinations":
+                int(shared.sum()),
+
+            "HRD in shared combinations (%)":
+                100 * counts.loc[
+                    shared, "HRD"
+                ].sum() / counts["HRD"].sum(),
+
+            "IGI in shared combinations (%)":
+                100 * counts.loc[
+                    shared, "IGI"
+                ].sum() / counts["IGI"].sum()
+        })
+
+common_support_rq4 = pd.DataFrame(
+    support_rows_rq4
+)
+
+display(common_support_rq4.round(1))
+```
+
+Strict joint support is particularly limited among natural diamonds: only 2 of 483 combinations satisfy the threshold, covering 6.4% of HRD and 1.2% of IGI natural listings. For lab-grown diamonds, 34 of 3,884 combinations qualify, covering 79.4% of HRD and 8.5% of IGI listings. This is a diagnostic, not an exclusion rule for the primary model. Some estimates may rely on model-based extrapolation.
+
+#### Origin-Specific Certification Associations
+
+::: {.callout-note collapse="true" title="Supplementary results: separate hedonic model fit"}
+
+```{python}
+#| label: tbl-rq4-separate-model-performance
+#| tbl-cap: "Explanatory power of the origin-specific certification regressions"
+
+# Natural diamond regression
+formula_natural_rq4 = """
+log_price ~ C(report, Treatment(reference="GIA"))
+          + log_carat
+          + C(cut)
+          + C(color)
+          + C(clarity)
+          + C(shape)
+"""
+
+model_rq4_natural = smf.ols(
+    formula=formula_natural_rq4,
+    data=rq4_natural
+).fit(cov_type="HC3")
+
+# Lab-grown diamond regression
+formula_lab_rq4 = """
+log_price ~ C(report, Treatment(reference="IGI"))
+          + log_carat
+          + C(cut)
+          + C(color)
+          + C(clarity)
+          + C(shape)
+"""
+
+model_rq4_lab = smf.ols(
+    formula=formula_lab_rq4,
+    data=rq4_lab
+).fit(cov_type="HC3")
+
+# Compare model performance
+separate_performance_rq4 = pd.DataFrame([
+    {
+        "Model": name,
+        "Observations": int(model.nobs),
+        "R-squared": model.rsquared,
+        "Adjusted R-squared": model.rsquared_adj,
+        "Parameters": len(model.params),
+        "Full rank": (
+            model.model.rank
+            == len(model.params)
+        ),
+        "Covariance estimator": model.cov_type
+    }
+
+    for name, model in [
+        ("Natural", model_rq4_natural),
+        ("Lab-grown", model_rq4_lab)
+    ]
+])
+
+assert int(model_rq4_natural.nobs) == 70313
+assert int(model_rq4_lab.nobs) == 48994
+
+assert separate_performance_rq4[
+    "Full rank"
+].all()
+
+display(separate_performance_rq4.round(4))
+```
+
+In-sample $R^2$ values are approximately 97.8% for natural diamonds and 98.4% for lab-grown diamonds. These reflect the joint contribution of physical characteristics and certification, not the contribution of certification alone.
+
+:::
+
+```{python}
+#| label: tbl-rq4-certification-coefficients
+#| tbl-cap: "Origin-specific certification coefficients and conditional percentage price differences with 95% HC3 confidence intervals"
+
+def extract_certification_rq4(
+    model,
+    origin,
+    reference
+):
+
+    terms = [
+        term for term in model.params.index
+        if term.startswith("C(report,")
+        and ":" not in term
+    ]
+
+    rows = []
+
+    for term in terms:
+
+        beta = model.params[term]
+        lower, upper = model.conf_int().loc[term]
+
+        laboratory = (
+            term.split("[T.")[1]
+            .rstrip("]")
+        )
+
+        rows.append({
+            "Origin": origin,
+
+            "Contrast":
+                f"{laboratory} vs {reference}",
+
+            "Coefficient": beta,
+
+            "p-value": model.pvalues[term],
+
+            "CI lower": lower,
+            "CI upper": upper,
+
+            "Price difference (%)":
+                100 * np.expm1(beta),
+
+            "Lower CI (%)":
+                100 * np.expm1(lower),
+
+            "Upper CI (%)":
+                100 * np.expm1(upper)
+        })
+
+    return pd.DataFrame(rows)
+
+
+natural_cert_results_rq4 = (
+    extract_certification_rq4(
+        model_rq4_natural,
+        "Natural",
+        "GIA"
+    )
+)
+
+lab_cert_results_rq4 = (
+    extract_certification_rq4(
+        model_rq4_lab,
+        "Lab-grown",
+        "IGI"
+    )
+)
+
+certification_coefficients_rq4 = pd.concat(
+    [
+        natural_cert_results_rq4,
+        lab_cert_results_rq4
+    ],
+    ignore_index=True
+)
+
+# Format p-values without displaying numerical zeros
+certification_coefficients_display = (
+    certification_coefficients_rq4.copy()
+)
+
+certification_coefficients_display["p-value"] = (
+    certification_coefficients_display["p-value"]
+    .map(
+        lambda p: "< 0.001"
+        if p < 0.001 else f"{p:.4f}"
+    )
+)
+
+display(
+    certification_coefficients_display.round(4)
+)
+```
+
+Relative to GIA, natural HRD and IGI listings have estimated adjusted price differences of -13.40% and -14.76%, respectively (both $p<0.001$). This reverses the unadjusted price comparison, illustrating the importance of controlling for physical characteristics. Among lab-grown diamonds, HRD is associated with -9.40% relative to IGI ($p<0.001$); GCAL is associated with +0.51% ($p=0.0068$), statistically significant but economically small. The different reference laboratories and samples prevent these separate coefficients from serving as a formal cross-origin test.
+
+#### Primary Certification-by-Origin Interaction
+
+::: {.callout-note collapse="true" title="Supplementary results: pooled model fit and identification"}
+
+```{python}
+#| label: tbl-rq4-pooled-model-performance
+#| tbl-cap: "Primary certification-by-origin interaction model performance"
+
+formula_interaction_rq4 = """
+log_price ~
+C(type, Treatment(reference="natural")) * (
+    C(report, Treatment(reference="IGI"))
+    + log_carat
+    + C(cut)
+    + C(color)
+    + C(clarity)
+    + C(shape)
+)
+"""
+
+model_rq4_interaction = smf.ols(
+    formula=formula_interaction_rq4,
+    data=rq4_common
+).fit(cov_type="HC3")
+
+# Verify sample consistency and model identification
+assert int(model_rq4_interaction.nobs) == 44743
+
+assert (
+    model_rq4_interaction.model.rank
+    == len(model_rq4_interaction.params)
+)
+
+pooled_performance_rq4 = pd.DataFrame({
+    "Model characteristic": [
+        "Observations",
+        "Natural diamonds",
+        "Lab-grown diamonds",
+        "R-squared",
+        "Adjusted R-squared",
+        "Estimated parameters",
+        "Design matrix rank",
+        "Covariance estimator"
+    ],
+
+    "Result": [
+        f"{int(model_rq4_interaction.nobs):,}",
+
+        f"{rq4_common['type'].eq('natural').sum():,}",
+
+        f"{rq4_common['type'].eq('lab').sum():,}",
+
+        f"{model_rq4_interaction.rsquared:.4f}",
+
+        f"{model_rq4_interaction.rsquared_adj:.4f}",
+
+        len(model_rq4_interaction.params),
+
+        model_rq4_interaction.model.rank,
+
+        model_rq4_interaction.cov_type
+    ]
+})
+
+display(pooled_performance_rq4)
+```
+
+The primary pooled regression has 44,743 observations, $R^2=0.9832$ and a full-rank design matrix (56/56). Full rank does not guarantee common support or correct functional specification.
+
+:::
+
+```{python}
+#| label: tbl-rq4-primary-interaction
+#| tbl-cap: "Primary certification and certification-by-origin interaction estimates"
+
+# Identify the certification main effect
+report_term_rq4 = next(
+    term
+    for term in model_rq4_interaction.params.index
+    if "report" in term
+    and ":" not in term
+)
+
+# Identify the certification-by-origin interaction
+interaction_term_rq4 = next(
+    term
+    for term in model_rq4_interaction.params.index
+    if "report" in term
+    and "type" in term
+    and ":" in term
+)
+
+primary_rows_rq4 = []
+
+for label, term in [
+    (
+        "HRD vs IGI: Natural",
+        report_term_rq4
+    ),
+    (
+        "Certification x Origin",
+        interaction_term_rq4
+    )
+]:
+
+    beta = model_rq4_interaction.params[term]
+
+    lower, upper = (
+        model_rq4_interaction.conf_int()
+        .loc[term]
+    )
+
+    primary_rows_rq4.append({
+        "Parameter": label,
+        "Coefficient": beta,
+
+        "p-value":
+            model_rq4_interaction.pvalues[term],
+
+        "95% CI lower": lower,
+        "95% CI upper": upper,
+
+        "Transformed estimate (%)":
+            100 * np.expm1(beta),
+
+        "Transformed CI lower (%)":
+            100 * np.expm1(lower),
+
+        "Transformed CI upper (%)":
+            100 * np.expm1(upper)
+    })
+
+primary_results_rq4 = pd.DataFrame(
+    primary_rows_rq4
+)
+
+primary_display_rq4 = primary_results_rq4.copy()
+
+primary_display_rq4["p-value"] = (
+    primary_display_rq4["p-value"]
+    .map(
+        lambda p: "< 0.001"
+        if p < 0.001 else f"{p:.4f}"
+    )
+)
+
+display(primary_display_rq4.round(4))
+```
+
+The interaction is negative and significant: $\hat\gamma=-0.1126$ (95% HC3 CI [-0.1378, -0.0875], $p\approx1.66\times10^{-18}$). On the price-ratio scale, this is **-10.65% (95% CI [-12.87%, -8.38%])**. Thus the null of equal conditional HRD-versus-IGI log-price contrasts is rejected under the primary specification.
+
+::: {.callout-note collapse="true" title="Supplementary visualizations: unadjusted price and carat distributions"}
+
+The boxplots display distributions by laboratory and origin; observations beyond the whiskers are hidden only in the plots, not excluded from the primary regression.
+
+```{python}
+#| label: fig-rq4-price-distribution
+#| fig-cap: "Distribution of log listed diamond prices by certification laboratory and diamond origin. Individual observations beyond the boxplot whiskers are not displayed."
+#| fig-width: 14
+#| fig-height: 5
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Reproduce the original notebook's price boxplots
+fig, axes = plt.subplots(
+    1, 2,
+    figsize=(14, 5)
+)
+
+for ax, origin in zip(
+    axes,
+    ["natural", "lab"]
+):
+
+    subset = rq4[
+        rq4["type"] == origin
+    ]
+
+    sns.boxplot(
+        data=subset,
+        x="report",
+        y="log_price",
+        ax=ax,
+        showfliers=False,
+        color="steelblue"
+    )
+
+    ax.set_title(
+        "Natural Diamonds"
+        if origin == "natural"
+        else "Lab-grown Diamonds"
+    )
+
+    ax.set_xlabel(
+        "Certification Laboratory"
+    )
+
+    ax.set_ylabel(
+        "Log Listed Price (USD)"
+    )
+
+fig.suptitle(
+    "Diamond Prices by Certification and Origin",
+    fontsize=14,
+    fontweight="bold"
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+@fig-rq4-price-distribution shows the unadjusted differences in listed prices.
+
+```{python}
+#| label: fig-rq4-carat-distribution
+#| fig-cap: "Distribution of diamond carat weights by certification laboratory and diamond origin. Individual observations beyond the boxplot whiskers are not displayed."
+#| fig-width: 14
+#| fig-height: 5
+
+# Reproduce the original notebook's carat boxplots
+fig, axes = plt.subplots(
+    1, 2,
+    figsize=(14, 5)
+)
+
+for ax, origin in zip(
+    axes,
+    ["natural", "lab"]
+):
+
+    subset = rq4[
+        rq4["type"] == origin
+    ]
+
+    sns.boxplot(
+        data=subset,
+        x="report",
+        y="carat",
+        ax=ax,
+        showfliers=False,
+        color="darkseagreen"
+    )
+
+    ax.set_title(
+        "Natural Diamonds"
+        if origin == "natural"
+        else "Lab-grown Diamonds"
+    )
+
+    ax.set_xlabel(
+        "Certification Laboratory"
+    )
+
+    ax.set_ylabel("Carat Weight")
+
+fig.suptitle(
+    "Diamond Carat Weights by Certification and Origin",
+    fontsize=14,
+    fontweight="bold"
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+@fig-rq4-carat-distribution illustrates the corresponding weight differences, reinforcing the need for regression adjustment.
+
+:::
+
+#### Origin-Specific Contrasts from the Primary Model
+
+Linear contrasts using the HC3 covariance matrix account for the covariance of $\lambda$ and $\gamma$ when computing the lab-grown confidence interval.
+
+```{python}
+#| label: tbl-rq4-origin-specific-contrasts
+#| tbl-cap: "Origin-specific HRD-versus-IGI contrasts and cross-origin price-ratio difference from the primary pooled regression"
+
+# Use the existing pooled interaction model
+parameter_names_rq4 = (
+    model_rq4_interaction.params.index
+)
+
+# Locate the relevant coefficients
+report_index_rq4 = (
+    parameter_names_rq4.get_loc(
+        report_term_rq4
+    )
+)
+
+interaction_index_rq4 = (
+    parameter_names_rq4.get_loc(
+        interaction_term_rq4
+    )
+)
+
+# Construct linear contrast vectors
+natural_contrast_rq4 = np.zeros(
+    len(parameter_names_rq4)
+)
+
+natural_contrast_rq4[
+    report_index_rq4
+] = 1
+
+lab_contrast_rq4 = (
+    natural_contrast_rq4.copy()
+)
+
+lab_contrast_rq4[
+    interaction_index_rq4
+] = 1
+
+cross_origin_contrast_rq4 = np.zeros(
+    len(parameter_names_rq4)
+)
+
+cross_origin_contrast_rq4[
+    interaction_index_rq4
+] = 1
+
+# Estimate contrasts and confidence intervals
+contrast_rows_rq4 = []
+
+for label, contrast in [
+
+    (
+        "Natural: HRD vs IGI",
+        natural_contrast_rq4
+    ),
+
+    (
+        "Lab-grown: HRD vs IGI",
+        lab_contrast_rq4
+    ),
+
+    (
+        "Cross-origin ratio difference",
+        cross_origin_contrast_rq4
+    )
+
+]:
+
+    test = model_rq4_interaction.t_test(
+        contrast
+    )
+
+    beta = float(
+        np.asarray(test.effect)
+        .reshape(-1)[0]
+    )
+
+    p_value = float(
+        np.asarray(test.pvalue)
+        .reshape(-1)[0]
+    )
+
+    lower, upper = (
+        np.asarray(test.conf_int())
+        .reshape(-1)
+    )
+
+    contrast_rows_rq4.append({
+
+        "Contrast": label,
+
+        "Coefficient": beta,
+
+        "p-value": p_value,
+
+        "CI lower": lower,
+        "CI upper": upper,
+
+        "Relative difference (%)":
+            100 * np.expm1(beta),
+
+        "Lower CI (%)":
+            100 * np.expm1(lower),
+
+        "Upper CI (%)":
+            100 * np.expm1(upper)
+
+    })
+
+pooled_contrasts_rq4 = pd.DataFrame(
+    contrast_rows_rq4
+)
+
+# Format statistical results
+pooled_contrasts_display_rq4 = (
+    pooled_contrasts_rq4.copy()
+)
+
+pooled_contrasts_display_rq4["p-value"] = (
+    pooled_contrasts_display_rq4["p-value"]
+    .map(
+        lambda p: "< 0.001"
+        if p < 0.001 else f"{p:.4f}"
+    )
+)
+
+display(
+    pooled_contrasts_display_rq4.round(4)
+)
+```
+
+Within natural diamonds, HRD is associated with +1.27% relative to IGI ($p=0.3157$); the confidence interval includes zero. Within lab-grown diamonds, the corresponding contrast is -9.52% (95% CI [-9.97%, -9.07%]). This differs slightly from the separate lab-grown model, which also includes GCAL.
+
+```{python}
+#| label: fig-rq4-pooled-contrasts
+#| fig-cap: "Conditional HRD-versus-IGI percentage price differences by diamond origin, estimated from the primary pooled interaction model. Error bars represent 95% HC3 confidence intervals."
+#| fig-width: 10
+#| fig-height: 4.5
+
+# Retain the two within-origin contrasts
+plot_contrasts_rq4 = (
+    pooled_contrasts_rq4
+    .iloc[:2]
+    .copy()
+    .reset_index(drop=True)
+)
+
+fig, ax = plt.subplots(
+    figsize=(10, 4.5)
+)
+
+origin_colors_rq4 = [
+    "#9B8160",
+    "#5486C5"
+]
+
+for i, row in (
+    plot_contrasts_rq4.iterrows()
+):
+
+    estimate = row[
+        "Relative difference (%)"
+    ]
+
+    lower = row["Lower CI (%)"]
+    upper = row["Upper CI (%)"]
+
+    ax.errorbar(
+
+        estimate,
+        i,
+
+        xerr=[[
+            estimate - lower
+        ], [
+            upper - estimate
+        ]],
+
+        fmt="o",
+        color=origin_colors_rq4[i],
+        markersize=9,
+        capsize=5,
+        linewidth=2
+
+    )
+
+    ax.annotate(
+
+        f"{estimate:+.2f}%",
+
+        xy=(estimate, i),
+
+        xytext=(0, 13),
+
+        textcoords="offset points",
+
+        ha="center",
+
+        fontsize=10
+
+    )
+
+# Reference line: no conditional price difference
+ax.axvline(
+    0,
+    color="black",
+    linestyle="--",
+    linewidth=1
+)
+
+ax.set_yticks([0, 1])
+
+ax.set_yticklabels([
+    "Natural diamonds",
+    "Lab-grown diamonds"
+])
+
+ax.invert_yaxis()
+
+ax.set_ylim(1.5, -0.5)
+
+ax.set_xlabel(
+    "Conditional HRD vs IGI price difference (%)"
+)
+
+ax.set_title(
+    "Adjusted Certification Price Contrasts by Origin",
+    fontweight="bold",
+    pad=20
+)
+
+ax.grid(
+    axis="x",
+    alpha=0.2
+)
+
+ax.margins(x=0.20)
+
+plt.tight_layout()
+plt.show()
+```
+
+@fig-rq4-pooled-contrasts summarizes the adjusted contrasts. The formal interaction test, rather than visual comparison of confidence intervals, provides evidence of cross-origin heterogeneity.
+
+### Robustness Checks and Diagnostics
+
+#### Functional-Form Sensitivity
+
+Linear and quadratic carat specifications retain the same primary sample, categorical controls, origin-specific physical attribute coefficients and HC3 covariance estimator.
+
+```{python}
+#| label: tbl-rq4-functional-form
+#| tbl-cap: "Sensitivity of the certification-by-origin interaction to alternative carat specifications"
+
+# Alternative 1: Linear carat specification
+formula_linear_rq4 = (
+    formula_interaction_rq4.replace(
+        "log_carat",
+        "carat"
+    )
+)
+
+model_rq4_linear = smf.ols(
+    formula=formula_linear_rq4,
+    data=rq4_common
+).fit(cov_type="HC3")
+
+# Alternative 2: Quadratic carat specification
+formula_quadratic_rq4 = (
+    formula_interaction_rq4.replace(
+        "log_carat",
+        "carat + I(carat ** 2)"
+    )
+)
+
+model_rq4_quadratic = smf.ols(
+    formula=formula_quadratic_rq4,
+    data=rq4_common
+).fit(cov_type="HC3")
+
+# Reusable function for model comparisons
+def summarize_interaction_rq4(name, model):
+
+    terms = [
+        term for term in model.params.index
+        if "type" in term
+        and "report" in term
+        and ":" in term
+    ]
+
+    assert len(terms) == 1
+
+    term = terms[0]
+
+    lower, upper = model.conf_int().loc[term]
+
+    return {
+        "model": name,
+        "observations": int(model.nobs),
+        "interaction_coefficient":
+            model.params[term],
+        "p_value":
+            model.pvalues[term],
+        "ci_lower": lower,
+        "ci_upper": upper,
+        "r_squared": model.rsquared,
+        "significant_5pct":
+            model.pvalues[term] < 0.05,
+        "full_rank": (
+            model.model.rank
+            == model.model.exog.shape[1]
+        )
+    }
+
+
+def format_results_rq4(results):
+
+    formatted = results.copy()
+
+    formatted["p_value"] = (
+        formatted["p_value"].map(
+            lambda p: "< 0.001"
+            if p < 0.001 else f"{p:.4f}"
+        )
+    )
+
+    return formatted.round(4)
+
+
+# Compare the three functional forms
+functional_models_rq4 = {
+    "Primary (log carat)":
+        model_rq4_interaction,
+    "Linear carat":
+        model_rq4_linear,
+    "Quadratic carat":
+        model_rq4_quadratic
+}
+
+functional_results_rq4 = pd.DataFrame([
+    summarize_interaction_rq4(name, model)
+    for name, model
+    in functional_models_rq4.items()
+])
+
+assert (
+    functional_results_rq4["observations"]
+    == 44743
+).all()
+
+assert functional_results_rq4["full_rank"].all()
+
+display(
+    format_results_rq4(
+        functional_results_rq4
+    )
+)
+```
+
+Both alternatives yield negative but insignificant interaction estimates (-0.0468, $p=0.1281$; -0.0606, $p=0.1058$). Their in-sample $R^2$ values (0.8835 and 0.9422) are lower than the log-carat model's 0.9832. The direction is consistent, but magnitude and significance depend on the functional form. Higher fit alone does not prove correct specification.
+
+#### Restricted and Overlap-Only Samples
+
+The common-laboratory sample is restricted to round diamonds weighing 0.5–2.0 carats; shape indicators are omitted because shape is constant.
+
+::: {.callout-note collapse="true" title="Supplementary results: restricted sample composition"}
+
+```{python}
+#| label: tbl-rq4-restricted-sample
+#| tbl-cap: "Certification group sizes and median carat weights within the restricted sample"
+
+rq4_restricted = rq4_common[
+    rq4_common["shape"].eq("Round")
+    & rq4_common["carat"].between(0.5, 2.0)
+].copy()
+
+assert len(rq4_restricted) == 18669
+
+restricted_summary_rq4 = (
+    rq4_restricted.groupby(
+        ["type", "report"],
+        observed=True
+    )
+    .agg(
+        Observations=("price", "size"),
+        Median_carat=("carat", "median")
+    )
+    .reset_index()
+)
+
+restricted_summary_rq4["type"] = (
+    restricted_summary_rq4["type"]
+    .map({
+        "natural": "Natural",
+        "lab": "Lab-grown"
+    })
+)
+
+restricted_summary_rq4 = (
+    restricted_summary_rq4.rename(
+        columns={
+            "type": "Origin",
+            "report": "Laboratory",
+            "Median_carat": "Median carat"
+        }
+    )
+)
+
+display(restricted_summary_rq4)
+```
+
+The restricted sample includes 18,669 listings (773 natural and 17,896 lab-grown). Median carat weights are closer within origins: 1.04 versus 1.01 for natural HRD/IGI and 1.13 versus 1.12 for lab-grown HRD/IGI.
+
+:::
+
+```{python}
+#| label: tbl-rq4-restricted-regression
+#| tbl-cap: "Certification-by-origin interaction in the restricted sample"
+
+formula_restricted_rq4 = """
+log_price ~
+C(type, Treatment(reference="natural")) * (
+    C(report, Treatment(reference="IGI"))
+    + log_carat
+    + C(cut)
+    + C(color)
+    + C(clarity)
+)
+"""
+
+model_rq4_restricted = smf.ols(
+    formula=formula_restricted_rq4,
+    data=rq4_restricted
+).fit(cov_type="HC3")
+
+restricted_results_rq4 = pd.DataFrame([
+    summarize_interaction_rq4(
+        "Restricted sample",
+        model_rq4_restricted
+    )
+])
+
+assert restricted_results_rq4[
+    "full_rank"
+].all()
+
+display(
+    format_results_rq4(
+        restricted_results_rq4
+    )
+)
+```
+
+The restricted interaction remains negative and significant (-0.1012, 95% CI [-0.1350, -0.0674], $p<0.001$). Weight and shape restrictions alone do not guarantee joint comparability.
+
+::: {.callout-note collapse="true" title="Supplementary results: restricted common support and overlap-only sample"}
+
+Common support in the restricted sample is evaluated over carat band, cut, color and clarity at thresholds of one and five observations per laboratory.
+
+```{python}
+#| label: tbl-rq4-restricted-support
+#| tbl-cap: "Common support across physical attribute combinations within the restricted sample"
+
+matching_vars_rq4 = [
+    "carat_band",
+    "cut",
+    "color",
+    "clarity"
+]
+
+support_counts_rq4 = {}
+restricted_support_rows_rq4 = []
+
+for origin in ["natural", "lab"]:
+
+    subset = rq4_restricted[
+        rq4_restricted["type"] == origin
+    ].copy()
+
+    counts = (
+        subset.groupby(
+            matching_vars_rq4 + ["report"],
+            observed=True
+        )
+        .size()
+        .unstack("report", fill_value=0)
+        .reindex(
+            columns=["IGI", "HRD"],
+            fill_value=0
+        )
+    )
+
+    support_counts_rq4[origin] = counts
+
+    for threshold in [1, 5]:
+
+        shared = (
+            (counts["IGI"] >= threshold)
+            & (counts["HRD"] >= threshold)
+        )
+
+        igi_included = counts.loc[
+            shared, "IGI"
+        ].sum()
+
+        hrd_included = counts.loc[
+            shared, "HRD"
+        ].sum()
+
+        restricted_support_rows_rq4.append({
+            "Origin": (
+                "Natural"
+                if origin == "natural"
+                else "Lab-grown"
+            ),
+
+            "Minimum per lab": threshold,
+
+            "Observed combinations":
+                len(counts),
+
+            "Shared combinations":
+                int(shared.sum()),
+
+            "IGI observations retained":
+                int(igi_included),
+
+            "HRD observations retained":
+                int(hrd_included),
+
+            "IGI coverage (%)":
+                100 * igi_included
+                / counts["IGI"].sum(),
+
+            "HRD coverage (%)":
+                100 * hrd_included
+                / counts["HRD"].sum()
+        })
+
+restricted_support_rq4 = pd.DataFrame(
+    restricted_support_rows_rq4
+)
+
+display(
+    restricted_support_rq4.round(1)
+)
+```
+
+At the threshold of one observation per laboratory, 34 of 194 natural combinations and 81 of 531 lab-grown combinations qualify. At five observations, only one natural combination qualifies (1.6% of IGI and 4.4% of HRD natural listings), versus 34 lab-grown combinations. The overlap-only sample retains the shared combinations at the one-observation threshold within each origin.
+
+```{python}
+#| label: tbl-rq4-overlap-sample
+#| tbl-cap: "Certification group sizes in the overlap-only sample"
+
+overlap_samples_rq4 = []
+
+for origin in ["natural", "lab"]:
+
+    subset = rq4_restricted[
+        rq4_restricted["type"] == origin
+    ].copy()
+
+    counts = support_counts_rq4[origin]
+
+    shared_groups = counts[
+        (counts["IGI"] >= 1)
+        & (counts["HRD"] >= 1)
+    ].index
+
+    subset_index = pd.MultiIndex.from_frame(
+        subset[matching_vars_rq4]
+    )
+
+    overlap_subset = subset[
+        subset_index.isin(shared_groups)
+    ].copy()
+
+    overlap_samples_rq4.append(
+        overlap_subset
+    )
+
+rq4_overlap = pd.concat(
+    overlap_samples_rq4,
+    ignore_index=True
+)
+
+assert len(rq4_overlap) == 7850
+
+overlap_distribution_rq4 = pd.crosstab(
+    rq4_overlap["type"],
+    rq4_overlap["report"]
+).reindex(
+    index=["natural", "lab"],
+    columns=["IGI", "HRD"]
+).rename(index={
+    "natural": "Natural",
+    "lab": "Lab-grown"
+})
+
+overlap_distribution_rq4["Total"] = (
+    overlap_distribution_rq4.sum(axis=1)
+)
+
+display(overlap_distribution_rq4)
+```
+
+This yields 7,850 listings (373 natural and 7,477 lab-grown). It is not individual-level matching and does not balance group sizes or unobserved characteristics.
+
+::: 
+
+::: {.callout-note collapse="true" title="Supplementary diagnostics: identification of the overlap-only specifications"}
+
+The original fully interacted restricted-sample model is first fitted to the overlap-only data.
+
+```{python}
+#| label: tbl-rq4-rank-diagnostics
+#| tbl-cap: "Design matrix diagnostics for the fully interacted and simplified overlap-only specifications"
+
+# Initial fully interacted model
+model_rq4_overlap_full = smf.ols(
+    formula=formula_restricted_rq4,
+    data=rq4_overlap
+).fit(cov_type="HC3")
+
+# Inspect the design matrix
+X_overlap_rq4 = pd.DataFrame(
+    model_rq4_overlap_full.model.exog,
+    columns=(
+        model_rq4_overlap_full
+        .model.exog_names
+    )
+)
+
+rank_statsmodels_rq4 = (
+    model_rq4_overlap_full.model.rank
+)
+
+rank_numpy_rq4 = np.linalg.matrix_rank(
+    X_overlap_rq4.to_numpy()
+)
+
+constant_columns_rq4 = (
+    X_overlap_rq4.columns[
+        X_overlap_rq4.nunique(
+            dropna=False
+        ) <= 1
+    ].tolist()
+)
+
+singular_values_rq4 = np.linalg.svd(
+    X_overlap_rq4.to_numpy(),
+    compute_uv=False
+)
+
+# Estimate the simplified model
+formula_overlap_simple_rq4 = """
+log_price ~
+C(type, Treatment(reference="natural"))
+* C(report, Treatment(reference="IGI"))
++ log_carat
++ C(cut)
++ C(color)
++ C(clarity)
+"""
+
+model_rq4_overlap_simple = smf.ols(
+    formula=formula_overlap_simple_rq4,
+    data=rq4_overlap
+).fit(cov_type="HC3")
+
+# Compare model identification
+rank_diagnostics_rq4 = pd.DataFrame([
+    {
+        "Specification": name,
+        "Observations": int(model.nobs),
+        "Design matrix columns":
+            model.model.exog.shape[1],
+        "Rank (statsmodels)":
+            model.model.rank,
+        "Rank (NumPy)":
+            np.linalg.matrix_rank(
+                model.model.exog
+            ),
+        "Rank deficiency": (
+            model.model.exog.shape[1]
+            - model.model.rank
+        ),
+        "Condition number":
+            model.condition_number,
+        "Full rank": (
+            model.model.rank
+            == model.model.exog.shape[1]
+        )
+    }
+
+    for name, model in [
+        (
+            "Fully interacted overlap",
+            model_rq4_overlap_full
+        ),
+        (
+            "Simplified overlap",
+            model_rq4_overlap_simple
+        )
+    ]
+])
+
+display(rank_diagnostics_rq4)
+
+print("Constant or zero design matrix columns:")
+for column in constant_columns_rq4:
+    print(column)
+
+print("\nSmallest singular values:")
+print(
+    np.round(
+        singular_values_rq4[-10:],
+        8
+    )
+)
+```
+
+The fully interacted design is rank deficient (approximately 29–30 of 36 columns, depending on numerical tolerance). Its condition number is approximately $1.17\times10^{16}$; absent origin-specific attribute categories create dependent columns. Generalized-inverse estimates do not uniquely identify the full parameter vector, so this model is excluded from the final robustness comparison. The alternative retains the certification-by-origin interaction but imposes common log-carat, cut, color and clarity coefficients across origins:
+
+$$
+\ln(P_i)=\alpha+\delta D_i+\lambda H_i+\gamma D_iH_i+\mathbf{Z}_i^\top\boldsymbol{\beta}+\varepsilon_i.
+$$
+
+The simplified design is full rank (20/20).
+
+:::
+
+```{python}
+#| label: tbl-rq4-overlap-regression
+#| tbl-cap: "Certification-by-origin interaction under the simplified overlap-only specification"
+
+assert int(
+    model_rq4_overlap_simple.nobs
+) == 7850
+
+assert (
+    model_rq4_overlap_simple.model.rank
+    == model_rq4_overlap_simple.model.exog.shape[1]
+)
+
+overlap_results_rq4 = pd.DataFrame([
+    summarize_interaction_rq4(
+        "Overlap-only (simplified)",
+        model_rq4_overlap_simple
+    )
+])
+
+display(
+    format_results_rq4(
+        overlap_results_rq4
+    )
+)
+```
+
+The simplified overlap-only interaction remains negative (-0.0667, 95% CI [-0.1135, -0.0199], $p=0.0053$). Its smaller magnitude reflects changes in both the sample and the control specification. Because the common physical slopes are stronger assumptions than in RQ3, this is an exploratory sensitivity check, not a preferred or causal model.
+
+#### Outlier Sensitivity
+
+::: {.callout-note collapse="true" title="Supplementary results: flagged observations by certification and origin"}
+
+```{python}
+#| label: tbl-rq4-outlier-distribution
+#| tbl-cap: "Distribution of flagged price outliers across certification-origin groups"
+
+outlier_distribution_rq4 = pd.crosstab(
+    [
+        rq4_common["type"],
+        rq4_common["report"]
+    ],
+    rq4_common["outlier"]
+).reindex(
+    columns=[0, 1],
+    fill_value=0
+).rename(columns={
+    0: "Retained observations",
+    1: "Flagged observations"
+})
+
+display(outlier_distribution_rq4)
+
+# Exclude flagged observations
+rq4_no_outliers = rq4_common[
+    rq4_common["outlier"] == 0
+].copy()
+
+assert len(rq4_no_outliers) == 44429
+
+# Re-estimate the primary specification
+model_rq4_no_outliers = smf.ols(
+    formula=formula_interaction_rq4,
+    data=rq4_no_outliers
+).fit(cov_type="HC3")
+```
+
+The primary sample contains 314 flagged listings (300 lab-grown IGI, 12 natural IGI, 2 natural HRD and 0 lab-grown HRD).
+
+:::
+
+```{python}
+#| label: tbl-rq4-outlier-sensitivity
+#| tbl-cap: "Primary interaction estimates before and after excluding flagged price outliers"
+
+outlier_results_rq4 = pd.DataFrame([
+    summarize_interaction_rq4(
+        "Primary (log carat)",
+        model_rq4_interaction
+    ),
+    summarize_interaction_rq4(
+        "Without outliers",
+        model_rq4_no_outliers
+    )
+])
+
+assert outlier_results_rq4[
+    "full_rank"
+].all()
+
+display(
+    format_results_rq4(
+        outlier_results_rq4
+    )
+)
+
+primary_beta_rq4 = (
+    outlier_results_rq4.loc[
+        0, "interaction_coefficient"
+    ]
+)
+
+no_outliers_beta_rq4 = (
+    outlier_results_rq4.loc[
+        1, "interaction_coefficient"
+    ]
+)
+
+magnitude_reduction_rq4 = (
+    1
+    - abs(no_outliers_beta_rq4)
+    / abs(primary_beta_rq4)
+) * 100
+
+print(
+    "Reduction in absolute coefficient magnitude:",
+    f"{magnitude_reduction_rq4:.2f}%"
+)
+```
+
+Removing these observations leaves 44,429 listings. The unchanged primary specification yields an interaction of -0.1091 (95% CI [-0.1344, -0.0838], $p<0.001$). The negative significant association is therefore not driven exclusively by flagged prices, although exclusion does not resolve the comparability or functional-form limitations.
+
+#### Model Diagnostics
+
+::: {.callout-note collapse="true" title="Supplementary diagnostics: residual plots and heteroskedasticity test"}
+
+```{python}
+#| label: fig-rq4-model-diagnostics
+#| fig-cap: "Primary RQ4 model diagnostics: residuals versus fitted values, normal Q-Q plot, and residual distribution."
+#| fig-width: 18
+#| fig-height: 5
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+import statsmodels.api as sm
+
+# Extract residuals and fitted values
+residuals_rq4 = model_rq4_interaction.resid
+
+fitted_values_rq4 = (
+    model_rq4_interaction.fittedvalues
+)
+
+# Reproduce the original diagnostic figure
+fig, axes = plt.subplots(
+    1, 3,
+    figsize=(18, 5)
+)
+
+# 1. Residuals versus fitted values
+axes[0].scatter(
+    fitted_values_rq4,
+    residuals_rq4,
+    alpha=0.15,
+    s=5
+)
+
+axes[0].axhline(
+    y=0,
+    color="red",
+    linestyle="--"
+)
+
+axes[0].set_title(
+    "Residuals vs Fitted"
+)
+
+axes[0].set_xlabel(
+    "Fitted Log Price"
+)
+
+axes[0].set_ylabel(
+    "Residuals"
+)
+
+# 2. Normal Q-Q plot
+sm.qqplot(
+    residuals_rq4,
+    line="s",
+    ax=axes[1]
+)
+
+axes[1].set_title(
+    "Normal Q-Q Plot"
+)
+
+# 3. Residual distribution
+sns.histplot(
+    residuals_rq4,
+    bins=60,
+    kde=True,
+    color="steelblue",
+    ax=axes[2]
+)
+
+axes[2].set_title(
+    "Distribution of Residuals"
+)
+
+axes[2].set_xlabel(
+    "Residuals"
+)
+
+fig.suptitle(
+    "RQ4 — Primary Model Diagnostics",
+    fontsize=16,
+    fontweight="bold"
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+@fig-rq4-model-diagnostics shows systematic residual patterns, unequal dispersion and departures from normality in the tails. The default robust Breusch–Pagan test implemented in statsmodels assesses constant conditional error variance.
+
+```{python}
+#| label: tbl-rq4-breusch-pagan
+#| tbl-cap: "Breusch-Pagan heteroskedasticity test for the primary certification interaction model"
+
+from statsmodels.stats.diagnostic import (
+    het_breuschpagan
+)
+
+bp_test_rq4 = het_breuschpagan(
+    model_rq4_interaction.resid,
+    model_rq4_interaction.model.exog,
+    robust=True
+)
+
+bp_results_rq4 = pd.DataFrame({
+    "Statistic": [
+        "LM statistic",
+        "LM p-value",
+        "F-statistic",
+        "F p-value"
+    ],
+    "Value": bp_test_rq4
+})
+
+bp_display_rq4 = bp_results_rq4.copy()
+
+bp_display_rq4["Value"] = [
+    f"{bp_test_rq4[0]:,.3f}",
+
+    f"{bp_test_rq4[1]:.3e}",
+
+    f"{bp_test_rq4[2]:.3f}",
+
+    (
+        "< 0.001"
+        if bp_test_rq4[3] < 0.001
+        else f"{bp_test_rq4[3]:.4f}"
+    )
+]
+
+display(bp_display_rq4)
+```
+
+The test rejects homoskedasticity (LM = 1,641.074; $p<0.001$; F = 30.935). HC3 addresses heteroskedasticity in inference under appropriate independence and regularity assumptions, but not misspecification, omitted variables or dependence. High in-sample fit does not establish out-of-sample predictive performance.
+
+:::
+
+#### Final Robustness Comparison
+
+The final comparison excludes the rank-deficient fully interacted overlap-only model. All six retained specifications are full rank.
+
+```{python}
+#| label: tbl-rq4-final-robustness
+#| tbl-cap: "Final comparison of the six retained certification-by-origin interaction specifications"
+
+final_models_rq4 = {
+    "Primary (log carat)":
+        model_rq4_interaction,
+
+    "Linear carat":
+        model_rq4_linear,
+
+    "Quadratic carat":
+        model_rq4_quadratic,
+
+    "Restricted sample":
+        model_rq4_restricted,
+
+    "Overlap-only (simplified)":
+        model_rq4_overlap_simple,
+
+    "Without outliers":
+        model_rq4_no_outliers
+}
+
+rq4_final_results = pd.DataFrame([
+    summarize_interaction_rq4(name, model)
+    for name, model
+    in final_models_rq4.items()
+])
+
+# Verify final model consistency
+assert len(rq4_final_results) == 6
+
+assert rq4_final_results[
+    "full_rank"
+].all()
+
+assert rq4_final_results[
+    "observations"
+].tolist() == [
+    44743,
+    44743,
+    44743,
+    18669,
+    7850,
+    44429
+]
+
+# Display the final comparison
+display(
+    format_results_rq4(
+        rq4_final_results
+    )
+)
+
+print(
+    "Negative interaction coefficients:",
+    (
+        rq4_final_results[
+            "interaction_coefficient"
+        ] < 0
+    ).sum(),
+    "/ 6"
+)
+
+print(
+    "Statistically significant interactions:",
+    rq4_final_results[
+        "significant_5pct"
+    ].sum(),
+    "/ 6"
+)
+```
+
+All six estimates are negative; four are significant at 5%. The interaction estimates and confidence intervals are transformed to relative HRD-to-IGI price-ratio differences in the following figure.
+
+```{python}
+#| label: fig-rq4-final-robustness
+#| fig-cap: "Certification-by-origin interaction across the six retained specifications. Estimates are expressed as relative differences between conditional HRD-to-IGI price ratios, with 95% HC3 confidence intervals."
+#| fig-width: 11
+#| fig-height: 6
+
+from matplotlib.lines import Line2D
+
+# Reproduce the original final coefficient plot
+plot_data_rq4 = rq4_final_results.copy()
+
+plot_data_rq4["estimate_pct"] = (
+    np.expm1(
+        plot_data_rq4[
+            "interaction_coefficient"
+        ]
+    ) * 100
+)
+
+plot_data_rq4["lower_pct"] = (
+    np.expm1(
+        plot_data_rq4["ci_lower"]
+    ) * 100
+)
+
+plot_data_rq4["upper_pct"] = (
+    np.expm1(
+        plot_data_rq4["ci_upper"]
+    ) * 100
+)
+
+fig, ax = plt.subplots(
+    figsize=(11, 6)
+)
+
+for i, row in plot_data_rq4.iterrows():
+
+    color = (
+        "steelblue"
+        if row["significant_5pct"]
+        else "grey"
+    )
+
+    ax.errorbar(
+        row["estimate_pct"],
+        i,
+        xerr=[[
+            row["estimate_pct"]
+            - row["lower_pct"]
+        ], [
+            row["upper_pct"]
+            - row["estimate_pct"]
+        ]],
+        fmt="o",
+        color=color,
+        capsize=5,
+        markersize=8,
+        linewidth=2
+    )
+
+ax.axvline(
+    0,
+    color="black",
+    linestyle="--",
+    linewidth=1
+)
+
+ax.set_yticks(
+    range(len(plot_data_rq4))
+)
+
+ax.set_yticklabels(
+    plot_data_rq4["model"]
+)
+
+ax.invert_yaxis()
+
+ax.set_title(
+    "Certification × Origin: Robustness Across Models",
+    fontsize=15,
+    fontweight="bold",
+    pad=20
+)
+
+ax.set_xlabel(
+    "Relative price ratio difference (%) with 95% CI"
+)
+
+legend_elements_rq4 = [
+    Line2D(
+        [0], [0],
+        marker="o",
+        color="steelblue",
+        label="Significant (p < 0.05)",
+        linestyle="None"
+    ),
+    Line2D(
+        [0], [0],
+        marker="o",
+        color="grey",
+        label="Not significant",
+        linestyle="None"
+    )
+]
+
+ax.legend(
+    handles=legend_elements_rq4,
+    loc="lower right"
+)
+
+ax.grid(
+    axis="x",
+    alpha=0.2
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+The final robustness comparison supports a directionally consistent but statistically specification-sensitive certification interaction. In particular, significance is not maintained when carat is modeled in levels or quadratically.
+
+### Interpretation and Limitations
+
+Certification may provide an additional dimension of origin-specific pricing analysis. However, the evidence is less robust to functional-form changes than the primary RQ3 evidence of physical attribute heterogeneity. Retailers should examine comparable products and assess model sensitivity before using certification as a pricing variable; the broader managerial implications are developed in the General Discussion.
+
+The conclusions are restricted to IGI and HRD in the cross-origin model. The unequal group sizes, especially the 235 natural HRD listings, limited joint support and possible extrapolation restrict generalizability. The overlap-only specification also changes the physical attribute assumptions; it cannot isolate the effect of sample restriction. Differences in grading practices may limit comparability of observed quality grades. Certification is not randomly assigned, and unobserved characteristics, certification costs, supplier selection and retailer strategies may confound the associations. As discussed in the Data section, historical single-retailer listed prices do not measure transaction prices, demand or willingness to pay. Residual diagnostics and alternative functional forms warrant caution despite the strong in-sample fit.
+
+### Answer to Research Question 4
+
+After controlling for observable physical attributes and allowing their pricing coefficients to vary by origin, the primary model estimates a **10.65% lower conditional HRD-to-IGI price ratio among lab-grown than natural diamonds**. The natural HRD-versus-IGI contrast is not significant, whereas the lab-grown contrast is negative and significant. All retained sensitivity specifications give negative interactions, but only four of six are statistically significant. Certification is therefore a potentially relevant, context-dependent dimension of heterogeneous listed-price structures, not an established causal price determinant.

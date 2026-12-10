@@ -1,2 +1,26 @@
-/.ipynb_checkpoints
+
+# macOS temporary files
 .DS_Store
+__MACOSX/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Local Python environments
+.venv/
+venv/
+
+# Quarto cache
+.quarto/
+
+# Python testing cache
+.pytest_cache/
+
+# Local environment variables
+.env

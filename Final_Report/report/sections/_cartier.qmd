@@ -1,0 +1,473 @@
+## Appendix D: Cartier Supplementary Case Study {.unnumbered}
+
+### Objective and Data Source {.unnumbered}
+
+This supplementary case study explores historical listed prices within Cartier's luxury jewellery catalogue through two descriptive comparisons: median prices across collections and median prices according to explicit diamond mentions in product descriptions. Unlike the primary Brilliant Earth analysis, the unit of observation is a finished jewellery product, not an individual loose diamond.
+
+The [Cartier Jewelry Catalog](https://www.kaggle.com/datasets/marcelopesse/cartier-jewelry-catalog/data), published on Kaggle by Marcelo Pesse, contains 692 products collected from Cartier's official website in April 2020. Original fields include product reference, category, title, listed price in USD, tags, description and image path. The analysis uses medians to reduce sensitivity to exceptionally expensive products. No regression or cross-dataset pooling is undertaken.
+
+### Feature Engineering and Data Quality {.unnumbered}
+
+Collection membership is extracted from normalized product titles using the original list of 25 named collections. Unmatched products are assigned to Other. Material is inferred from tags using a priority rule, which is not a complete inventory of materials in a product. Regular expressions identify explicit diamond mentions and attempt to extract diamond counts and total carat weights. Unsuccessful numerical extractions remain missing rather than being replaced with zeros.
+
+```{python}
+#| label: tbl-cartier-quality
+#| tbl-cap: "Quality-control summary for the Cartier catalogue"
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from matplotlib.ticker import StrMethodFormatter
+
+# Load a fresh copy; do not modify the shared report data.
+cartier_case = pd.read_csv(ROOT / "data" / "raw" / "cartier_catalog.csv")
+cartier_case = cartier_case.rename(columns={"price": "price_usd"})
+assert len(cartier_case) == 692
+assert cartier_case["price_usd"].notna().all()
+assert cartier_case["price_usd"].gt(0).all()
+
+# 5. EXTRACT CARTIER COLLECTIONS — IMPROVED
+
+import unicodedata
+
+# Normalize text: lowercase, accents and apostrophes
+def normalize_text(text):
+    text = str(text).lower()
+    text = text.replace("’", "'").replace("‘", "'")
+
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text)
+        if not unicodedata.combining(c)
+    )
+
+
+# List of Cartier collections
+collections = [
+    "Juste un Clou",
+    "Panthère",
+    "Étincelle",
+    "Trinity",
+    "LOVE",
+    "Clash",
+    "Cactus",
+    "Amulette",
+    "1895",
+    "C de Cartier",
+    "Cartier d'Amour",
+    "Diamants Légers",
+    "Agrafe",
+    "Ballerine",
+    "Reflection de Cartier",
+    "Les Oiseaux Libérés",
+    "Caresse d'Orchidées",
+    "Ecrou de Cartier",
+    "Santos de Cartier",
+    "Pluie de Cartier",
+    "Essential Lines",
+    "Cartier Destinée",
+    "Faune et Flore de Cartier",
+    "Coup d'Éclat de Cartier",
+    "Logo de Cartier"
+]
+
+
+# Extract collection from product title
+def extract_collection(title):
+    normalized_title = normalize_text(title)
+
+    for collection in collections:
+        if normalize_text(collection) in normalized_title:
+            return collection
+
+    return "Other"
+
+
+# Apply extraction
+cartier_case["collection"] = cartier_case["title"].apply(
+    extract_collection
+)
+
+# 6. EXTRACT MATERIALS
+
+def extract_material(tags):
+    tags = str(tags).lower()
+
+    if "white gold" in tags:
+        return "White gold"
+    elif "yellow gold" in tags:
+        return "Yellow gold"
+    elif "pink gold" in tags or "rose gold" in tags:
+        return "Rose gold"
+    elif "platinum" in tags:
+        return "Platinum"
+    else:
+        return "Other"
+
+cartier_case["material"] = cartier_case["tags"].apply(extract_material)
+
+# 7. EXTRACT DIAMOND COUNT
+
+import re
+
+def extract_diamond_count(description):
+    text = str(description).lower()
+
+    # Find a number before "diamond" or "diamonds"
+    match = re.search(
+        r"(\d+)\s+(?:[\w-]+\s+)*?diamonds?\b",
+        text
+    )
+
+    if match:
+        return int(match.group(1))
+
+    # Identify descriptions mentioning a single diamond
+    if re.search(
+        r"\b(?:a|one)\s+(?:[\w-]+\s+)*?diamond\b",
+        text
+    ):
+        return 1
+
+    return np.nan
+
+cartier_case["diamond_count"] = (
+    cartier_case["description"].apply(extract_diamond_count)
+)
+
+# 8. EXTRACT DIAMOND CARAT WEIGHT
+
+def extract_total_carat(description):
+    text = str(description).lower()
+
+    # Example: diamonds totaling 0.31 carats
+    match = re.search(
+        r"total(?:ing|ling)?\s+(\d+(?:\.\d+)?)\s+carats?",
+        text
+    )
+
+    if match:
+        return float(match.group(1))
+
+    # Example: 545 diamonds (1.47 carats)
+    match = re.search(
+        r"diamonds?\s*\((\d+(?:\.\d+)?)\s+carats?\)",
+        text
+    )
+
+    if match:
+        return float(match.group(1))
+
+    # Example: a brilliant-cut diamond of 0.03 carat
+    match = re.search(
+        r"\ba\s+(?:[\w-]+\s+)*?diamond\s+of\s+"
+        r"(\d+(?:\.\d+)?)\s+carats?",
+        text
+    )
+
+    if match:
+        return float(match.group(1))
+
+    return np.nan
+
+cartier_case["total_carat"] = (
+    cartier_case["description"].apply(extract_total_carat)
+)
+
+# 9. VALIDATE DIAMOND EXTRACTION
+
+# Products mentioning diamonds
+cartier_case["has_diamond"] = (
+    cartier_case["description"].str.contains(
+        r"\bdiamonds?\b",
+        case=False,
+        na=False,
+        regex=True
+    )
+)
+
+# 15. FLAG PRODUCTS FOR MANUAL REVIEW
+
+# Identify earrings
+earrings_mask = (
+    cartier_case["categorie"]
+    .astype(str)
+    .str.contains(
+        r"earring|boucle",
+        case=False,
+        na=False,
+        regex=True
+    )
+)
+
+# Flag potentially ambiguous diamond counts
+cartier_case["earrings_count_review"] = (
+    earrings_mask
+    & cartier_case["diamond_count"].notna()
+)
+
+# Flag products requiring manual review
+cartier_case["needs_review"] = (
+    (cartier_case["has_diamond"] & cartier_case["total_carat"].isna())
+    | (cartier_case["has_diamond"] & cartier_case["diamond_count"].isna())
+    | (cartier_case["collection"] == "Other")
+    | (cartier_case["material"] == "Other")
+    | cartier_case["price_usd"].isna()
+    | (cartier_case["price_usd"] <= 0)
+    | cartier_case["earrings_count_review"]
+)
+
+quality_checks_cartier = pd.DataFrame({
+    "Check": ["Products", "Duplicate references", "Invalid or missing prices",
+              "Unclassified collections", "Unclassified materials",
+              "Explicit diamond mentions", "Extracted diamond counts",
+              "Extracted carat weights", "Potentially ambiguous earring counts",
+              "Products flagged for review"],
+    "Count": [len(cartier_case), cartier_case["ref"].duplicated().sum(),
+              (cartier_case["price_usd"].isna() | cartier_case["price_usd"].le(0)).sum(),
+              cartier_case["collection"].eq("Other").sum(),
+              cartier_case["material"].eq("Other").sum(),
+              cartier_case["has_diamond"].sum(), cartier_case["diamond_count"].notna().sum(),
+              cartier_case["total_carat"].notna().sum(),
+              cartier_case["earrings_count_review"].sum(), cartier_case["needs_review"].sum()]
+})
+display(quality_checks_cartier)
+```
+
+The quality checks identify 30 products without a recognized collection and 131 products flagged for further review. Flags overlap and indicate potential ambiguity or missing information, not verified errors. In particular, earring descriptions may describe one earring rather than a complete pair. The flags are retained as diagnostics, not exclusion criteria. The descriptive comparisons below use collection membership and explicit diamond mentions rather than potentially unreliable extracted gemstone quantities. All valid listed prices are retained.
+
+### Listed Prices Across Collections {.unnumbered}
+
+Median listed prices and sample sizes are calculated for all 26 collection groups, including Other.
+
+```{python}
+#| label: fig-cartier-collections
+#| fig-cap: "Median Cartier jewellery listed prices across all collection groups, with sample sizes."
+#| fig-width: 13
+#| fig-height: 9
+# 20. MEDIAN PRICE BY CARTIER COLLECTION
+
+from matplotlib.ticker import StrMethodFormatter
+
+# Calculate median prices and sample sizes
+collection_summary_cartier = (
+    cartier_case.groupby("collection")["price_usd"]
+    .agg(["count", "median"])
+    .sort_values("median", ascending=False)
+)
+
+collection_summary_cartier.columns = [
+    "number_of_products",
+    "median_price_usd"
+]
+
+# Preserve the original variable
+collection_prices_cartier = collection_summary_cartier["median_price_usd"]
+
+# Create the figure
+fig, ax = plt.subplots(figsize=(13, 9))
+
+bars = ax.barh(
+    collection_summary_cartier.index,
+    collection_summary_cartier["median_price_usd"],
+    color="steelblue"
+)
+
+# Add median prices and sample sizes
+for bar, (_, row) in zip(
+    bars, collection_summary_cartier.iterrows()
+):
+    ax.text(
+        bar.get_width() + 2000,
+        bar.get_y() + bar.get_height() / 2,
+        f"${row['median_price_usd']:,.0f} "
+        f"(n = {int(row['number_of_products'])})",
+        va="center",
+        fontsize=9
+    )
+
+# Display highest median first
+ax.invert_yaxis()
+
+# Titles and labels
+ax.set_title(
+    "Median Cartier Jewellery Price by Collection",
+    fontsize=15,
+    fontweight="bold",
+    pad=18
+)
+
+ax.set_xlabel("Median Listed Price (USD)")
+ax.set_ylabel("Cartier Collection")
+
+# Format prices
+ax.xaxis.set_major_formatter(
+    StrMethodFormatter("${x:,.0f}")
+)
+
+# Leave space for annotations
+ax.set_xlim(
+    0,
+    collection_prices_cartier.max() * 1.30
+)
+
+ax.grid(axis="x", alpha=0.2)
+ax.grid(axis="y", visible=False)
+
+plt.tight_layout()
+
+# Save the final visualization
+
+plt.show()
+```
+
+As shown in @fig-cartier-collections, Les Oiseaux Libérés (USD 194,000) and Faune et Flore de Cartier (USD 160,000) have substantially higher median listed prices than LOVE (USD 4,225) and Trinity (USD 3,850). This illustrates heterogeneous product positioning within a single brand. Collection sizes differ considerably: Faune et Flore de Cartier has only four observations, compared with 120 for LOVE. Small-sample medians must be interpreted cautiously.
+
+### Listed Prices by Diamond Mention {.unnumbered}
+
+The binary indicator records whether the description explicitly contains the word diamond or diamonds. It is not independent verification of gemstone presence.
+
+```{python}
+#| label: fig-cartier-mention
+#| fig-cap: "Median Cartier jewellery listed prices by explicit diamond mention, with sample sizes."
+#| fig-width: 10
+#| fig-height: 5
+# Calculate median prices and sample sizes
+diamond_summary_cartier = (
+    cartier_case.groupby("has_diamond")["price_usd"]
+    .agg(["count", "median"])
+    .reindex([True, False])
+)
+
+diamond_summary_cartier.columns = [
+    "number_of_products",
+    "median_price_usd"
+]
+
+# Create the figure
+fig, ax = plt.subplots(figsize=(10, 5))
+
+bars = ax.barh(
+    ["Diamonds mentioned", "No diamonds mentioned"],
+    diamond_summary_cartier["median_price_usd"],
+    color=["steelblue", "grey"]
+)
+
+# Add median prices and sample sizes
+for bar, (_, row) in zip(
+    bars, diamond_summary_cartier.iterrows()
+):
+    ax.text(
+        bar.get_width() + 150,
+        bar.get_y() + bar.get_height() / 2,
+        f"${row['median_price_usd']:,.0f} "
+        f"(n = {int(row['number_of_products'])})",
+        va="center",
+        fontsize=11
+    )
+
+ax.invert_yaxis()
+
+ax.set_title(
+    "Median Cartier Jewellery Price by Diamond Mention",
+    fontsize=14,
+    fontweight="bold",
+    pad=18
+)
+
+ax.set_xlabel("Median Listed Price (USD)")
+
+ax.xaxis.set_major_formatter(
+    StrMethodFormatter("${x:,.0f}")
+)
+
+ax.set_xlim(
+    0,
+    diamond_summary_cartier["median_price_usd"].max() * 1.35
+)
+
+ax.grid(axis="x", alpha=0.2)
+ax.grid(axis="y", visible=False)
+
+plt.tight_layout()
+
+
+plt.show()
+```
+
+```{python}
+#| label: tbl-cartier
+#| tbl-cap: "Descriptive prices by explicit diamond mention"
+mention_table_cartier = diamond_summary_cartier.copy()
+mention_table_cartier.index = mention_table_cartier.index.map({True: "Diamonds mentioned", False: "No diamonds mentioned"})
+mention_table_cartier.columns = ["Number of products", "Median listed price (USD)"]
+display(mention_table_cartier)
+print(f"Unadjusted median price difference: USD {diamond_summary_cartier.loc[True, 'median_price_usd'] - diamond_summary_cartier.loc[False, 'median_price_usd']:,.0f}")
+print(f"Unadjusted median price ratio: {diamond_summary_cartier.loc[True, 'median_price_usd'] / diamond_summary_cartier.loc[False, 'median_price_usd']:.2f}")
+```
+
+Among the 692 products, 497 (71.82%) explicitly mention diamonds and 195 (28.18%) do not. As shown in @fig-cartier-mention, median listed prices are USD 9,850 and USD 2,620, respectively, an unadjusted difference of USD 7,230 and a ratio of approximately 3.76. This ratio does not isolate the contribution of diamonds: materials, other gemstones, collection positioning, craftsmanship and design complexity may also explain the observed difference. The absence of an explicit mention does not establish the absence of diamonds.
+
+### Interpretation and Limitations {.unnumbered}
+
+The Cartier case study provides complementary descriptive evidence on pricing patterns within the luxury jewellery sector, based on 692 product listings collected in April 2020.
+
+#### Dataset Representativeness {.unnumbered}
+
+The dataset represents a historical snapshot of the online catalogue of a single luxury jewellery brand. It is not necessarily representative of Cartier's entire product portfolio, the broader luxury jewellery industry, or current market conditions.
+
+Furthermore, the number of observations varies substantially across collections. Median prices calculated for collections with very few observations should therefore be interpreted cautiously.
+
+#### Data Quality and Feature Extraction {.unnumbered}
+
+Collection membership, diamond mentions, diamond counts, and carat weights were extracted automatically from product titles and descriptions.
+
+Although these procedures provide useful structured information, several limitations remain:
+
+- 30 products could not be assigned to a recognized collection and were classified as "Other".
+- 131 products were flagged for further review due to potentially ambiguous or incomplete extracted information.
+- Earring descriptions may report diamond quantities or carat weights for individual earrings rather than complete pairs.
+- The absence of an explicit diamond mention does not necessarily indicate the absence of diamonds.
+
+To avoid relying on potentially unreliable quantitative gemstone information, the final descriptive comparisons focus on collection membership and explicit diamond mentions rather than extracted diamond counts or carat weights.
+
+#### Comparability with Brilliant Earth {.unnumbered}
+
+The Cartier and Brilliant Earth datasets differ substantially in their structure, scope, and economic meaning.
+
+| Dimension | Brilliant Earth | Cartier |
+|---|---|---|
+| Observations | 119,307 | 692 |
+| Collection date | November 2020 | April 2020 |
+| Unit of analysis | Individual diamonds | Finished jewellery products |
+| Physical characteristics | Standardized diamond attributes | Product descriptions and extracted features |
+| Diamond origin | Natural and lab-grown | Not systematically identified |
+| Price determinants | Diamond quality, origin, certification and retailer pricing | Materials, gemstones, craftsmanship, design, collection and brand positioning |
+| Analytical role | Primary statistical analysis | Supplementary descriptive case study |
+
+These differences prevent a meaningful direct comparison of prices between the two datasets.
+
+In particular, any observed price difference between Brilliant Earth diamonds and Cartier jewellery cannot be interpreted as a Cartier brand premium, since the datasets describe fundamentally different products.
+
+#### Causality and Consumer Willingness to Pay {.unnumbered}
+
+The analysis relies on advertised prices rather than actual transaction prices. Consequently, it cannot directly measure consumers' willingness to pay.
+
+Furthermore, the observed price differences across collections and diamond-mention groups may reflect multiple underlying product characteristics.
+
+The analysis therefore cannot isolate the causal contribution of diamonds, brand prestige, rarity, craftsmanship, or exclusivity to jewellery prices.
+
+### Conclusion {.unnumbered}
+
+The Cartier case study reveals substantial price heterogeneity within a single luxury jewellery brand.
+
+Products explicitly mentioning diamonds exhibit a median listed price of $9,850, compared with $2,620 for products without explicit diamond mentions, representing an unadjusted median price ratio of approximately 3.76.
+
+Substantial differences are also observed across collections, illustrating the diversity of product positioning within Cartier's historical online catalogue.
+
+These findings provide complementary context for the main research project by illustrating how luxury jewellery prices may reflect a broader combination of product characteristics beyond individual diamond quality.
+
+However, given the limitations of data quality, representativeness, and comparability, the Cartier dataset is retained exclusively as a supplementary descriptive case study.
+
+It does not provide independent evidence of a natural diamond premium, a causal diamond premium, or a quantifiable brand or exclusivity premium.
+
+The Brilliant Earth dataset therefore remains the primary source of statistical evidence for answering the project's research questions.

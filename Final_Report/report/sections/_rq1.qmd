@@ -1,0 +1,95 @@
+## Question 1: Physical characteristics and price {#sec-rq1}
+
+### Research Objective
+
+RQ1 asks: **How much of the variation in diamond prices is explained by physical characteristics (the 4Cs and shape)?** This question establishes a baseline against which the additional explanatory contribution of diamond origin (RQ2), heterogeneous attribute pricing (RQ3), and certification-related associations (RQ4) can be assessed.
+
+### Methodology and Model Specification
+
+A hedonic OLS regression is estimated on all 119,307 listings, using `log_price` as the dependent variable and `log_carat` as the continuous predictor. Cut, color, clarity, and shape enter as categorical predictors with the following reference categories:
+
+| Variable | Reference category |
+|---|---|
+| Cut | Fair |
+| Color | J |
+| Clarity | SI2 |
+| Shape | Asscher |
+
+HC3 robust standard errors are used throughout. Origin and certification are deliberately excluded to assess the explanatory power of physical characteristics alone. The coefficient of determination (R²) measures in-sample fit on the log-price scale.
+
+### Main Results
+
+```{python}
+#| label: rq1-regression
+# Explicit reference categories for categorical predictors.
+physical_formula = (
+    'log_price ~ log_carat '
+    '+ C(cut, Treatment(reference="Fair")) '
+    '+ C(color, Treatment(reference="J")) '
+    '+ C(clarity, Treatment(reference="SI2")) '
+    '+ C(shape, Treatment(reference="Asscher"))'
+)
+model_rq1 = smf.ols(physical_formula, data=diamonds).fit(cov_type="HC3")
+print(f"R-squared: {model_rq1.rsquared:.3f}")
+print(f"Carat elasticity: {model_rq1.params['log_carat']:.2f}")
+```
+
+The model explains approximately **80.7% of the observed variation in log listed prices**. The estimated carat elasticity is approximately **1.42**: holding other included characteristics constant, a 1% increase in carat weight is associated with an approximately 1.42% increase in the conditional geometric mean listed price.
+
+```{python}
+#| label: tbl-rq1-selected-coefficients
+#| tbl-cap: "Selected physical-attribute contrasts from the RQ1 baseline model, expressed as percentage differences in conditional geometric mean listed prices (95% HC3 confidence intervals)."
+# Selected illustrative contrasts, not a ranking of all attribute levels.
+rq1_contrasts = {
+    "Ideal vs Fair cut": 'C(cut, Treatment(reference="Fair"))[T.Ideal]',
+    "Super Ideal vs Fair cut": 'C(cut, Treatment(reference="Fair"))[T.Super Ideal]',
+    "D vs J color": 'C(color, Treatment(reference="J"))[T.D]',
+    "FL/IF vs SI2 clarity": 'C(clarity, Treatment(reference="SI2"))[T.FL_IF]',
+    "Round vs Asscher shape": 'C(shape, Treatment(reference="Asscher"))[T.Round]'
+}
+rq1_ci = model_rq1.conf_int()
+rq1_rows = []
+for rq1_label, rq1_term in rq1_contrasts.items():
+    rq1_rows.append({
+        "Contrast": rq1_label,
+        "Price difference (%)": 100 * np.expm1(model_rq1.params[rq1_term]),
+        "95% CI lower (%)": 100 * np.expm1(rq1_ci.loc[rq1_term].iloc[0]),
+        "95% CI upper (%)": 100 * np.expm1(rq1_ci.loc[rq1_term].iloc[1])
+    })
+rq1_selected = pd.DataFrame(rq1_rows)
+display(rq1_selected.style.hide(axis="index").format(precision=2))
+print(f"Carat elasticity 95% HC3 CI: {rq1_ci.loc['log_carat'].iloc[0]:.3f} to {rq1_ci.loc['log_carat'].iloc[1]:.3f}")
+```
+
+@tbl-rq1-selected-coefficients illustrates how the categorical coefficients can be interpreted relative to their reference levels. The selected color, clarity, and shape contrasts are positive, while the cut contrasts are not uniformly ordered by quality. These estimates are not a complete ranking of attribute importance. In particular, the pooled baseline does not control for origin, so differences in market composition may contribute to the estimated associations.
+
+### Model Diagnostics
+
+```{python}
+#| label: tbl-rq1-residual-origin
+#| tbl-cap: "Mean residual log price by diamond origin in the physical-characteristics-only model."
+from statsmodels.stats.diagnostic import het_breuschpagan
+
+rq1_bp = het_breuschpagan(model_rq1.resid, model_rq1.model.exog)
+print(f"Design matrix rank: {model_rq1.model.rank}/{model_rq1.model.exog.shape[1]}")
+print(f"Breusch-Pagan LM statistic: {rq1_bp[0]:,.2f}")
+print("Breusch-Pagan p-value: < 0.001" if rq1_bp[1] < 0.001 else f"Breusch-Pagan p-value: {rq1_bp[1]:.4f}")
+rq1_residual_data = pd.DataFrame({
+    "Origin": diamonds.loc[model_rq1.resid.index, "type"],
+    "Residual": model_rq1.resid
+})
+rq1_residual_summary = (rq1_residual_data.groupby("Origin", as_index=False)
+                        .agg(Observations=("Residual", "size"),
+                             **{"Mean log-price residual": ("Residual", "mean")}))
+display(rq1_residual_summary.style.hide(axis="index").format({"Mean log-price residual": "{:.3f}"}))
+```
+
+The design matrix has full column rank, ruling out exact collinearity, and the Breusch–Pagan test indicates heteroskedasticity, supporting the use of HC3. @tbl-rq1-residual-origin shows that the model tends to underpredict natural-diamond log prices and overpredict lab-grown log prices on average. This systematic residual pattern motivates adding origin in RQ2; it is not itself an adjusted estimate of the origin premium. More detailed residual diagnostics and functional-form sensitivity checks are presented for the extended model in RQ2.
+
+### Interpretation and Limitations
+
+Physical characteristics provide substantial explanatory power, but the baseline omits origin, certification, and other potentially relevant pricing determinants. Its coefficients describe conditional associations within the observed catalogue, not causal effects. The R² refers to variation in log listed prices, not raw dollar prices or independently validated predictive performance.
+
+### Answer to Research Question 1
+
+The 4Cs and shape collectively explain approximately **80.7% of the in-sample variation in log listed diamond prices**, with a positive carat elasticity of approximately 1.42. However, physical characteristics alone do not fully explain the observed pricing structure. RQ2 assesses the additional contribution of origin using the same physical controls.
